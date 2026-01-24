@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Plus, Sparkles, Loader2, Trash2, Clock, CheckCircle, AlertCircle, PlayCircle } from 'lucide-react'
+import { Plus, Sparkles, Loader2, Trash2, Clock, CheckCircle, AlertCircle, PlayCircle, Square } from 'lucide-react'
 import type { GenerationThread } from '@/types/electron'
 
 const STATUS_CONFIG: Record<GenerationThread['status'], { label: string; icon: React.ReactNode; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
@@ -15,7 +15,8 @@ const STATUS_CONFIG: Record<GenerationThread['status'], { label: string; icon: R
   reviewing: { label: 'Reviewing', icon: <PlayCircle className="size-3" />, variant: 'secondary' },
   complete: { label: 'Complete', icon: <CheckCircle className="size-3" />, variant: 'outline' },
   needs_review: { label: 'Needs Review', icon: <AlertCircle className="size-3" />, variant: 'secondary' },
-  error: { label: 'Error', icon: <AlertCircle className="size-3" />, variant: 'destructive' }
+  error: { label: 'Error', icon: <AlertCircle className="size-3" />, variant: 'destructive' },
+  cancelled: { label: 'Cancelled', icon: <Square className="size-3" />, variant: 'secondary' }
 }
 
 export default function Inbox() {

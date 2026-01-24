@@ -11,7 +11,8 @@ const TASK_STATUS_CONFIG: Record<GenerationTask['status'], { icon: React.ReactNo
   pending: { icon: <Clock className="size-4" />, color: 'text-muted-foreground' },
   running: { icon: <Loader2 className="size-4 animate-spin" />, color: 'text-primary' },
   complete: { icon: <CheckCircle className="size-4" />, color: 'text-green-500' },
-  failed: { icon: <AlertCircle className="size-4" />, color: 'text-destructive' }
+  failed: { icon: <AlertCircle className="size-4" />, color: 'text-destructive' },
+  cancelled: { icon: <Square className="size-4" />, color: 'text-muted-foreground' }
 }
 
 export default function InboxDetail() {
@@ -46,7 +47,7 @@ export default function InboxDetail() {
   // Poll for updates while thread is active
   useEffect(() => {
     if (!thread) return
-    if (['complete', 'error', 'needs_review'].includes(thread.status)) return
+    if (['complete', 'error', 'needs_review', 'cancelled'].includes(thread.status)) return
 
     const interval = setInterval(loadData, 2000)
     return () => clearInterval(interval)

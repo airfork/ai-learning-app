@@ -32,7 +32,7 @@ export interface GenerationThread {
   id: string
   projectId: string | null
   userPrompt: string
-  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error'
+  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
   plan: string | null
   currentTaskId: string | null
   iterationCount: number
@@ -47,7 +47,7 @@ export interface GenerationTask {
   taskType: string
   taskData: Record<string, unknown>
   dependencies: string[]
-  status: 'pending' | 'running' | 'complete' | 'failed'
+  status: 'pending' | 'running' | 'complete' | 'failed' | 'cancelled'
   result: Record<string, unknown> | null
   error: string | null
   iteration: number

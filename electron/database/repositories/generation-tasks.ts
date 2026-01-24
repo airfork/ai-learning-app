@@ -21,7 +21,7 @@ export interface GenerationTask {
   taskType: string
   taskData: Record<string, unknown>
   dependencies: string[]
-  status: 'pending' | 'running' | 'complete' | 'failed'
+  status: 'pending' | 'running' | 'complete' | 'failed' | 'cancelled'
   result: Record<string, unknown> | null
   error: string | null
   iteration: number

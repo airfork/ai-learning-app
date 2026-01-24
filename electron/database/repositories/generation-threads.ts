@@ -18,7 +18,7 @@ export interface GenerationThread {
   id: string
   projectId: string | null
   userPrompt: string
-  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error'
+  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
   plan: string | null
   currentTaskId: string | null
   iterationCount: number
