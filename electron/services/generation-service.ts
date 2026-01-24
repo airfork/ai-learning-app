@@ -431,6 +431,12 @@ Make it engaging and educational.`
     try {
       const output = await this.spawnClaude(threadId, lessonPrompt, projectPath)
 
+      // Check if thread was cancelled during lesson generation
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status === 'cancelled') {
+        return
+      }
+
       const lessonPath = path.join(projectPath, 'LESSON.md')
       try {
         fs.writeFileSync(lessonPath, output.trim(), 'utf-8')
