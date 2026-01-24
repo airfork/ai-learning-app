@@ -45,6 +45,21 @@ export default function Settings() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
+  const handleNumericChange = (field: string, value: string, defaultValue: number) => {
+    const parsed = parseInt(value, 10)
+    const finalValue = isNaN(parsed) ? defaultValue : parsed
+    setFormData(prev => ({ ...prev, [field]: finalValue }))
+  }
+
+  const handleFloatChange = (field: string, value: string, defaultValue: number, min: number, max: number) => {
+    const parsed = parseFloat(value)
+    if (isNaN(parsed)) {
+      setFormData(prev => ({ ...prev, [field]: defaultValue }))
+    } else {
+      setFormData(prev => ({ ...prev, [field]: Math.min(max, Math.max(min, parsed)) }))
+    }
+  }
+
   const handleBrowseDirectory = async () => {
     const directory = await window.electronAPI.selectDirectory()
     if (directory) {
@@ -108,7 +123,7 @@ export default function Settings() {
                   id="maxParallelGenerators"
                   type="number"
                   value={formData.maxParallelGenerators}
-                  onChange={(e) => handleChange('maxParallelGenerators', parseInt(e.target.value))}
+                  onChange={(e) => handleNumericChange('maxParallelGenerators', e.target.value, 3)}
                   min={1}
                   max={10}
                 />
@@ -119,7 +134,7 @@ export default function Settings() {
                   id="maxIterationsPerTask"
                   type="number"
                   value={formData.maxIterationsPerTask}
-                  onChange={(e) => handleChange('maxIterationsPerTask', parseInt(e.target.value))}
+                  onChange={(e) => handleNumericChange('maxIterationsPerTask', e.target.value, 5)}
                   min={1}
                   max={20}
                 />
@@ -131,12 +146,7 @@ export default function Settings() {
                   type="number"
                   step={0.5}
                   value={formData.qualityThreshold}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value)
-                    if (!isNaN(val)) {
-                      handleChange('qualityThreshold', Math.min(5, Math.max(1, val)))
-                    }
-                  }}
+                  onChange={(e) => handleFloatChange('qualityThreshold', e.target.value, 3.5, 1, 5)}
                   min={1}
                   max={5}
                 />
@@ -148,7 +158,7 @@ export default function Settings() {
                   id="maxTasksPerProject"
                   type="number"
                   value={formData.maxTasksPerProject}
-                  onChange={(e) => handleChange('maxTasksPerProject', parseInt(e.target.value))}
+                  onChange={(e) => handleNumericChange('maxTasksPerProject', e.target.value, 50)}
                   min={1}
                   max={100}
                 />
@@ -188,7 +198,7 @@ export default function Settings() {
                   id="refreshIntervalMinutes"
                   type="number"
                   value={formData.refreshIntervalMinutes}
-                  onChange={(e) => handleChange('refreshIntervalMinutes', parseInt(e.target.value))}
+                  onChange={(e) => handleNumericChange('refreshIntervalMinutes', e.target.value, 60)}
                   min={1}
                   max={1440}
                 />
