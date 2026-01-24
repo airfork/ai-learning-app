@@ -104,16 +104,24 @@ class ProcessManager extends EventEmitter {
   }
 
   kill(id: string): boolean {
-    const proc = this.processes.get(id)
-    if (!proc) return false
-
     const info = this.processInfo.get(id)
-    if (info) {
-      info.status = 'stopped'
+    if (!info) return false
+
+    // Try to kill via ChildProcess reference first
+    const proc = this.processes.get(id)
+    if (proc) {
+      proc.kill('SIGTERM')
+      this.processes.delete(id)
+    } else if (info.pid) {
+      // Fallback to PID-based killing for reattached processes
+      try {
+        process.kill(info.pid, 'SIGTERM')
+      } catch {
+        // Process may have already exited
+      }
     }
 
-    proc.kill('SIGTERM')
-    this.processes.delete(id)
+    info.status = 'stopped'
     return true
   }
 
