@@ -3,6 +3,7 @@ import Layout from './components/Layout'
 import Dashboard from './pages/Dashboard'
 import Inbox from './pages/Inbox'
 import Projects from './pages/Projects'
+import ProjectDetail from './pages/ProjectDetail'
 import Running from './pages/Running'
 import Settings from './pages/Settings'
 
@@ -14,6 +15,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="inbox" element={<Inbox />} />
           <Route path="projects" element={<Projects />} />
+          <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="running" element={<Running />} />
           <Route path="settings" element={<Settings />} />
         </Route>
