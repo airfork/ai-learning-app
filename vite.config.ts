@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 
 export default defineConfig({
+  root: 'src',
   plugins: [react()],
   resolve: {
     alias: {
@@ -11,6 +12,6 @@ export default defineConfig({
   },
   base: './',
   build: {
-    outDir: 'dist',
+    outDir: '../dist',
   },
 })
