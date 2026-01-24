@@ -182,6 +182,13 @@ Keep it simple but educational. Include a README.md and any necessary configurat
         }
       }
 
+      // Check if thread was cancelled during planning
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status === 'cancelled') {
+        // Planning completed but thread was cancelled - don't start generation
+        return
+      }
+
       // Update thread status and start generation
       threadsRepo.updateThreadStatus(threadId, 'generating')
 
@@ -190,12 +197,16 @@ Keep it simple but educational. Include a README.md and any necessary configurat
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error'
-      threadsRepo.updateThreadStatus(threadId, 'error')
-      this.emit('event', {
-        type: 'error',
-        threadId,
-        message: errorMessage
-      } as GenerationEvent)
+      // Don't overwrite cancelled status - it takes precedence over error
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status !== 'cancelled') {
+        threadsRepo.updateThreadStatus(threadId, 'error')
+        this.emit('event', {
+          type: 'error',
+          threadId,
+          message: errorMessage
+        } as GenerationEvent)
+      }
     }
   }
 
@@ -204,6 +215,12 @@ Keep it simple but educational. Include a README.md and any necessary configurat
     const maxIterations = settings.maxIterationsPerTask || 3
 
     while (true) {
+      // Short-circuit if thread was cancelled
+      const thread = threadsRepo.getThreadById(threadId)
+      if (thread?.status === 'cancelled') {
+        break
+      }
+
       const nextTask = tasksRepo.getNextExecutableTask(threadId)
 
       if (!nextTask) {
@@ -241,6 +258,12 @@ Keep it simple but educational. Include a README.md and any necessary configurat
 
       try {
         await this.executeTask(threadId, nextTask, projectPath)
+
+        // Check if task was cancelled during execution - don't overwrite cancelled status
+        const currentTask = tasksRepo.getTaskById(nextTask.id)
+        if (currentTask?.status === 'cancelled') {
+          continue
+        }
 
         tasksRepo.updateTaskResult(nextTask.id, { completed: true })
 
@@ -422,7 +445,11 @@ Make it engaging and educational.`
       this.emit('event', { type: 'complete', threadId } as GenerationEvent)
 
     } catch (error) {
-      threadsRepo.updateThreadStatus(threadId, 'error')
+      // Don't overwrite cancelled status - it takes precedence over error
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status !== 'cancelled') {
+        threadsRepo.updateThreadStatus(threadId, 'error')
+      }
     }
   }
 
