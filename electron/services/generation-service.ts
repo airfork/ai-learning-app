@@ -185,7 +185,13 @@ Keep it simple but educational. Include a README.md and any necessary configurat
       // Check if thread was cancelled during planning
       const currentThread = threadsRepo.getThreadById(threadId)
       if (currentThread?.status === 'cancelled') {
-        // Planning completed but thread was cancelled - don't start generation
+        // Planning completed but thread was cancelled - mark created tasks as cancelled and exit
+        const tasks = tasksRepo.getTasksByThreadId(threadId)
+        for (const task of tasks) {
+          if (task.status === 'pending') {
+            tasksRepo.updateTaskStatus(task.id, 'cancelled')
+          }
+        }
         return
       }
 
