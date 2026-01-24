@@ -1,8 +1,21 @@
 import { useState, useEffect } from 'react'
+import { Card, CardContent } from '@/components/ui/card'
+import DOMPurify from 'dompurify'
 
 interface LessonViewerProps {
   projectPath: string
   lessonPath?: string | null
+}
+
+function escapeHtml(text: string): string {
+  const escapeMap: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }
+  return text.replace(/[&<>"']/g, (char) => escapeMap[char])
 }
 
 function renderMarkdown(content: string): string {
@@ -10,24 +23,35 @@ function renderMarkdown(content: string): string {
     .split('\n')
     .map((line) => {
       if (line.startsWith('# ')) {
-        return `<h1 class="text-3xl font-bold mb-4 text-white">${line.slice(2)}</h1>`
+        return `<h1 class="text-2xl font-bold mb-4 text-foreground">${escapeHtml(line.slice(2))}</h1>`
       } else if (line.startsWith('## ')) {
-        return `<h2 class="text-2xl font-bold mb-3 text-white">${line.slice(3)}</h2>`
+        return `<h2 class="text-xl font-semibold mb-3 text-foreground mt-6">${escapeHtml(line.slice(3))}</h2>`
       } else if (line.startsWith('### ')) {
-        return `<h3 class="text-xl font-bold mb-2 text-white">${line.slice(4)}</h3>`
+        return `<h3 class="text-lg font-semibold mb-2 text-foreground mt-4">${escapeHtml(line.slice(4))}</h3>`
       } else if (line.startsWith('- ')) {
-        return `<li class="ml-4 text-gray-300">${line.slice(2)}</li>`
+        return `<li class="ml-4 text-muted-foreground">${escapeHtml(line.slice(2))}</li>`
+      } else if (line.startsWith('```')) {
+        return line === '```' ? '</code></pre>' : '<pre class="bg-secondary rounded-lg p-4 my-4 overflow-x-auto"><code class="text-sm text-muted-foreground">'
       } else if (line.trim() === '') {
         return '<br/>'
       } else {
-        return `<p class="mb-2 text-gray-300">${line}</p>`
+        return `<p class="mb-2 text-muted-foreground leading-relaxed">${escapeHtml(line)}</p>`
       }
     })
     .join('\n')
 
-  html = html.replace(/(<li.*<\/li>\n)+/g, (match) => `<ul class="mb-4 list-disc list-inside">${match}</ul>`)
+  html = html.replace(/(<li.*<\/li>\n)+/g, (match) => `<ul class="mb-4 list-disc list-inside space-y-1">${match}</ul>`)
 
-  return html
+  html = html.replace(/`([^`]+)`/g, (_match, code) => `<code class="bg-secondary px-1.5 py-0.5 rounded text-sm font-mono">${escapeHtml(code)}</code>`)
+
+  html = html.replace(/\*\*([^*]+)\*\*/g, (_match, text) => `<strong class="font-semibold text-foreground">${escapeHtml(text)}</strong>`)
+
+  html = html.replace(/\*([^*]+)\*/g, (_match, text) => `<em>${escapeHtml(text)}</em>`)
+
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['h1', 'h2', 'h3', 'p', 'br', 'ul', 'li', 'pre', 'code', 'strong', 'em'],
+    ALLOWED_ATTR: ['class']
+  })
 }
 
 export default function LessonViewer({ projectPath, lessonPath }: LessonViewerProps) {
@@ -81,15 +105,21 @@ export default function LessonViewer({ projectPath, lessonPath }: LessonViewerPr
   }
 
   if (loading) {
-    return <div className="text-gray-400 p-4">Loading lesson...</div>
+    return <div className="text-muted-foreground p-4 text-sm">Loading lesson...</div>
   }
 
   if (!content) {
-    return <div className="text-gray-400 p-4">No lesson file found</div>
+    return (
+      <Card>
+        <CardContent className="py-8 text-center">
+          <p className="text-muted-foreground">No lesson file found (LESSON.md or README.md)</p>
+        </CardContent>
+      </Card>
+    )
   }
 
   return (
-    <div className="prose prose-invert max-w-none p-6">
+    <div className="max-w-3xl">
       <div dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />
     </div>
   )
