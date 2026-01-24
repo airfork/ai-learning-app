@@ -202,3 +202,9 @@ export function hasFailedTasks(threadId: string): boolean {
   `).get(threadId) as { count: number }
   return count.count > 0
 }
+
+export function updateTaskDependencies(taskId: string, dependencies: string[]): void {
+  const db = getDatabase()
+  const stmt = db.prepare('UPDATE generation_tasks SET dependencies = ? WHERE id = ?')
+  stmt.run(JSON.stringify(dependencies), taskId)
+}

@@ -151,23 +151,35 @@ Keep it simple but educational. Include a README.md and any necessary configurat
       // Store the plan
       threadsRepo.updateThreadPlan(threadId, JSON.stringify(plan, null, 2))
 
-      // Create tasks in database
+      // Create tasks in database - first pass: create all tasks
       const taskIdMap = new Map<number, string>()
 
       for (let i = 0; i < plan.tasks.length; i++) {
         const taskDef = plan.tasks[i]
-        const dependencies = (taskDef.dependencies || [])
-          .map((depIndex: number) => taskIdMap.get(depIndex))
-          .filter((id): id is string => id !== undefined)
 
+        // Create task without dependencies first
         const task = tasksRepo.createTask({
           threadId,
           taskType: taskDef.type,
           taskData: taskDef.data || {},
-          dependencies
+          dependencies: []
         })
 
         taskIdMap.set(i, task.id)
+      }
+
+      // Second pass: update dependencies now that all task IDs exist
+      for (let i = 0; i < plan.tasks.length; i++) {
+        const taskDef = plan.tasks[i]
+        if (taskDef.dependencies && taskDef.dependencies.length > 0) {
+          const dependencies = taskDef.dependencies
+            .map((depIndex: number) => taskIdMap.get(depIndex))
+            .filter((id): id is string => id !== undefined)
+
+          if (dependencies.length > 0) {
+            tasksRepo.updateTaskDependencies(taskIdMap.get(i)!, dependencies)
+          }
+        }
       }
 
       // Update thread status and start generation
