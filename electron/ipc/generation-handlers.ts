@@ -32,7 +32,15 @@ export function registerGenerationHandlers() {
   })
 
   ipcMain.handle('generation:threads:create', async (_, userPrompt: string, projectId?: string) => {
-    return threadsRepo.createThread(userPrompt, projectId)
+    // Create the thread
+    const thread = threadsRepo.createThread(userPrompt, projectId)
+
+    // Auto-start generation (fire and forget - don't await)
+    generationService.startGeneration(thread.id).catch(error => {
+      console.error('Failed to auto-start generation:', error)
+    })
+
+    return thread
   })
 
   ipcMain.handle('generation:threads:updateStatus', async (_, id: string, status: threadsRepo.GenerationThread['status']) => {
