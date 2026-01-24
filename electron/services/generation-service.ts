@@ -211,7 +211,11 @@ Keep it simple but educational. Include a README.md and any necessary configurat
         if (tasksRepo.areAllTasksComplete(threadId)) {
           await this.finalizeProject(threadId, projectPath)
         } else if (tasksRepo.hasFailedTasks(threadId)) {
-          threadsRepo.updateThreadStatus(threadId, 'error')
+          // Don't overwrite cancelled status - it takes precedence over error
+          const currentThread = threadsRepo.getThreadById(threadId)
+          if (currentThread?.status !== 'cancelled') {
+            threadsRepo.updateThreadStatus(threadId, 'error')
+          }
         }
         break
       }
