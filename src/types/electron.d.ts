@@ -12,6 +12,16 @@ declare global {
       getSettings: () => Promise<Settings>
       updateSettings: (updates: Partial<Settings>) => Promise<Settings>
       selectDirectory: () => Promise<string | null>
+      scanDirectory: (path: string) => Promise<{
+        name: string
+        path: string
+        languages: string[]
+        frameworks: string[]
+        hasTests: boolean
+        packageManager: string | null
+        runCommand: string | null
+      }[]>
+      syncProjects: (path: string) => Promise<{ added: string[]; total: number }>
     }
   }
 }

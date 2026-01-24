@@ -12,5 +12,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSettings: () => ipcRenderer.invoke('db:settings:getAll'),
   updateSettings: (updates: Record<string, string | number>) => ipcRenderer.invoke('db:settings:update', updates),
 
-  selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory')
+  selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
+
+  scanDirectory: (path: string) => ipcRenderer.invoke('scanner:scan', path),
+  syncProjects: (path: string) => ipcRenderer.invoke('scanner:syncProjects', path)
 })

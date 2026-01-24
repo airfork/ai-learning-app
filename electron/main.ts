@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import { initializeDatabase, closeDatabase } from './database/db.js'
 import { registerDatabaseHandlers } from './ipc/database-handlers.js'
 import { registerDialogHandlers } from './ipc/dialog-handlers.js'
+import { registerScannerHandlers } from './ipc/scanner-handlers.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -32,6 +33,7 @@ app.whenReady().then(() => {
   initializeDatabase()
   registerDatabaseHandlers()
   registerDialogHandlers()
+  registerScannerHandlers()
   createWindow()
 
   app.on('activate', () => {
