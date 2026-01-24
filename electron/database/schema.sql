@@ -101,6 +101,19 @@ CREATE TABLE IF NOT EXISTS generation_threads (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Generation messages table (thread conversation)
+CREATE TABLE IF NOT EXISTS generation_messages (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+  FOREIGN KEY (thread_id) REFERENCES generation_threads(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_generation_messages_thread ON generation_messages(thread_id);
+
 -- Settings table
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
