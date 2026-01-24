@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Play, Square } from 'lucide-react'
+import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Square } from 'lucide-react'
 import type { GenerationThread, GenerationTask } from '@/types/electron'
 
 const TASK_STATUS_CONFIG: Record<GenerationTask['status'], { icon: React.ReactNode; color: string }> = {
@@ -62,18 +62,6 @@ export default function InboxDetail() {
     }
   }
 
-  async function handleStartGeneration() {
-    if (!id) return
-    setActionLoading(true)
-    try {
-      await window.electronAPI.startGeneration(id)
-      loadData()
-    } catch (error) {
-      console.error('Failed to start generation:', error)
-    } finally {
-      setActionLoading(false)
-    }
-  }
 
   async function handleCancelGeneration() {
     if (!id) return
@@ -136,20 +124,6 @@ export default function InboxDetail() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          {thread.status === 'planning' && tasks.length === 0 && (
-            <Button
-              size="sm"
-              onClick={handleStartGeneration}
-              disabled={actionLoading}
-            >
-              {actionLoading ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Play className="size-4" />
-              )}
-              Start Generation
-            </Button>
-          )}
           {['planning', 'generating', 'reviewing'].includes(thread.status) && tasks.length > 0 && (
             <Button
               size="sm"
