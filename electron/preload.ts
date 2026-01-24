@@ -1,5 +1,14 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+
+  getProjects: () => ipcRenderer.invoke('db:projects:getAll'),
+  getProject: (id: string) => ipcRenderer.invoke('db:projects:getById', id),
+  createProject: (data: { path: string; name: string }) => ipcRenderer.invoke('db:projects:create', data),
+  updateProject: (id: string, data: Record<string, unknown>) => ipcRenderer.invoke('db:projects:update', id, data),
+  deleteProject: (id: string) => ipcRenderer.invoke('db:projects:delete', id),
+
+  getSettings: () => ipcRenderer.invoke('db:settings:getAll'),
+  updateSettings: (updates: Record<string, string | number>) => ipcRenderer.invoke('db:settings:update', updates)
 })

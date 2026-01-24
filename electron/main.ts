@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { initializeDatabase, closeDatabase } from './database/db.js'
+import { registerDatabaseHandlers } from './ipc/database-handlers.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -28,6 +29,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   initializeDatabase()
+  registerDatabaseHandlers()
   createWindow()
 
   app.on('activate', () => {
