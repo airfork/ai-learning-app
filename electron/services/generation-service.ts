@@ -220,9 +220,12 @@ Keep it simple but educational. Include a README.md and any necessary configurat
         break
       }
 
-      // Check iteration limit
+      // Check iteration limit - but don't overwrite cancelled status
       if (nextTask.iteration >= maxIterations) {
-        tasksRepo.updateTaskError(nextTask.id, `Exceeded max iterations (${maxIterations})`)
+        const freshTask = tasksRepo.getTaskById(nextTask.id)
+        if (freshTask?.status !== 'cancelled') {
+          tasksRepo.updateTaskError(nextTask.id, `Exceeded max iterations (${maxIterations})`)
+        }
         continue
       }
 
