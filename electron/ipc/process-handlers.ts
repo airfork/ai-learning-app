@@ -116,41 +116,46 @@ export function registerProcessHandlers() {
 
 // Call on app startup to clean up stale processes
 export function cleanupStaleProcesses() {
-  // Get all processes marked as 'running' in the database
   const runningRecords = processRepo.getRunningProcesses()
 
+  let reattached = 0
   let markedCrashed = 0
-  let stillRunning = 0
 
   for (const record of runningRecords) {
     if (record.pid) {
-      // Check if the PID is still alive
       const isAlive = processManager.checkPidAlive(record.pid)
 
       if (isAlive) {
-        // Process is still running but we can't re-attach to it
-        // Mark it as crashed since we lost the connection
-        // (We can't capture stdout/stderr from an already-running process)
-        console.log(`Process ${record.pid} (${record.command}) is still running but unreachable`)
-        processRepo.updateProcessStatus(record.id, 'crashed')
-        stillRunning++
+        const info = processManager.reattach(
+          record.id,
+          record.projectId,
+          record.pid,
+          record.command,
+          record.cwd
+        )
+
+        if (info) {
+          managerToDbIdMap.set(record.id, record.id)
+          console.log(`Reattached to process ${record.pid} (${record.command})`)
+          reattached++
+        } else {
+          processRepo.updateProcessStatus(record.id, 'crashed')
+          markedCrashed++
+        }
       } else {
-        // Process is dead, mark as crashed
         processRepo.updateProcessStatus(record.id, 'crashed')
         markedCrashed++
       }
     } else {
-      // No PID recorded, mark as crashed
       processRepo.updateProcessStatus(record.id, 'crashed')
       markedCrashed++
     }
   }
 
-  if (markedCrashed > 0 || stillRunning > 0) {
-    console.log(`Startup cleanup: ${markedCrashed} dead processes, ${stillRunning} orphaned processes`)
+  if (reattached > 0 || markedCrashed > 0) {
+    console.log(`Startup: ${reattached} processes reattached, ${markedCrashed} marked crashed`)
   }
 
-  // Also cleanup old process records
   const cleanedCount = processRepo.cleanupOldProcesses(7)
   if (cleanedCount > 0) {
     console.log(`Cleaned up ${cleanedCount} old process records`)

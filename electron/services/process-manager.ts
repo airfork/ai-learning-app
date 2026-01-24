@@ -74,6 +74,35 @@ class ProcessManager extends EventEmitter {
     return info
   }
 
+  reattach(id: string, projectId: string, pid: number, command: string, cwd: string): ProcessInfo | null {
+    if (!this.checkPidAlive(pid)) {
+      return null
+    }
+
+    const info: ProcessInfo = {
+      id,
+      projectId,
+      pid,
+      command,
+      cwd,
+      startedAt: new Date().toISOString(),
+      status: 'running'
+    }
+
+    this.processInfo.set(id, info)
+
+    return info
+  }
+
+  killByPid(pid: number): boolean {
+    try {
+      process.kill(pid, 'SIGTERM')
+      return true
+    } catch {
+      return false
+    }
+  }
+
   kill(id: string): boolean {
     const proc = this.processes.get(id)
     if (!proc) return false
