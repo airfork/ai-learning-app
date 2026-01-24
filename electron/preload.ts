@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
@@ -19,5 +19,30 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   getFileTree: (path: string) => ipcRenderer.invoke('fs:getFileTree', path),
   readFile: (path: string) => ipcRenderer.invoke('fs:readFile', path),
-  fileExists: (path: string) => ipcRenderer.invoke('fs:fileExists', path)
+  fileExists: (path: string) => ipcRenderer.invoke('fs:fileExists', path),
+
+  getHomePath: () => ipcRenderer.invoke('app:getHomePath'),
+
+  // Process management
+  startProcess: (projectId: string, command: string, cwd: string) =>
+    ipcRenderer.invoke('process:start', projectId, command, cwd),
+  stopProcess: (id: string) => ipcRenderer.invoke('process:stop', id),
+  getRunningProcesses: () => ipcRenderer.invoke('process:getRunning'),
+  getProcessesByProject: (projectId: string) => ipcRenderer.invoke('process:getByProject', projectId),
+  isProjectRunning: (projectId: string) => ipcRenderer.invoke('process:isProjectRunning', projectId),
+  getProcessById: (id: string) => ipcRenderer.invoke('process:getById', id),
+
+  // Process event listeners
+  onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => {
+    ipcRenderer.on('process:output', (_event: unknown, output: { id: string; type: string; data: string }) => callback(output))
+    return () => ipcRenderer.removeAllListeners('process:output')
+  },
+  onProcessExit: (callback: (data: { id: string; code: number | null; signal: string | null }) => void) => {
+    ipcRenderer.on('process:exit', (_event: unknown, data: { id: string; code: number | null; signal: string | null }) => callback(data))
+    return () => ipcRenderer.removeAllListeners('process:exit')
+  },
+  onProcessError: (callback: (data: { id: string; error: string }) => void) => {
+    ipcRenderer.on('process:error', (_event: unknown, data: { id: string; error: string }) => callback(data))
+    return () => ipcRenderer.removeAllListeners('process:error')
+  }
 })

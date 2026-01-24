@@ -1,22 +1,49 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import type { Project } from '../types/database'
+import type { ProcessRecord } from '../types/electron'
 import FileTree from '../components/FileTree'
 import LessonViewer from '../components/LessonViewer'
-import Button from '../components/ui/Button'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { ArrowLeft, Play, Square, BookOpen, Code, Loader2 } from 'lucide-react'
 
 export default function ProjectDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [project, setProject] = useState<Project | null>(null)
   const [loading, setLoading] = useState(true)
-  const [view, setView] = useState<'lesson' | 'code'>('lesson')
   const [selectedFile, setSelectedFile] = useState<string | null>(null)
   const [fileContent, setFileContent] = useState<string>('')
+  const [runningProcess, setRunningProcess] = useState<ProcessRecord | null>(null)
+  const [processLoading, setProcessLoading] = useState(false)
+
+  const checkRunningProcess = useCallback(async () => {
+    if (!id) return
+    try {
+      const processes = await window.electronAPI.getProcessesByProject(id)
+      const running = processes.find(p => p.status === 'running')
+      setRunningProcess(running || null)
+    } catch (error) {
+      console.error('Failed to check running processes:', error)
+    }
+  }, [id])
 
   useEffect(() => {
     loadProject()
-  }, [id])
+    checkRunningProcess()
+  }, [id, checkRunningProcess])
+
+  // Listen for process exit events
+  useEffect(() => {
+    const cleanup = window.electronAPI.onProcessExit(() => {
+      checkRunningProcess()
+    })
+    return cleanup
+  }, [checkRunningProcess])
 
   async function loadProject() {
     if (!id) return
@@ -33,7 +60,6 @@ export default function ProjectDetail() {
 
   async function handleFileSelect(filePath: string) {
     setSelectedFile(filePath)
-    setView('code')
     try {
       const content = await window.electronAPI.readFile(filePath)
       setFileContent(content)
@@ -43,101 +69,175 @@ export default function ProjectDetail() {
     }
   }
 
+  async function handleRunProject() {
+    if (!project || !project.runCommand) return
+
+    setProcessLoading(true)
+    try {
+      await window.electronAPI.startProcess(
+        project.id,
+        project.runCommand,
+        project.path
+      )
+      // Refresh process status
+      await checkRunningProcess()
+      // Navigate to running page to see output
+      navigate('/running')
+    } catch (error) {
+      console.error('Failed to start process:', error)
+    } finally {
+      setProcessLoading(false)
+    }
+  }
+
+  async function handleStopProject() {
+    if (!runningProcess) return
+
+    setProcessLoading(true)
+    try {
+      await window.electronAPI.stopProcess(runningProcess.id)
+      setRunningProcess(null)
+    } catch (error) {
+      console.error('Failed to stop process:', error)
+    } finally {
+      setProcessLoading(false)
+    }
+  }
+
   if (loading) {
-    return <div className="text-gray-400">Loading project...</div>
+    return (
+      <div className="p-6 text-muted-foreground">Loading project...</div>
+    )
   }
 
   if (!project) {
-    return <div className="text-gray-400">Project not found</div>
+    return (
+      <div className="p-6 text-muted-foreground">Project not found</div>
+    )
   }
 
   return (
     <div className="flex flex-col h-full">
-      <div className="border-b border-gray-700 pb-4 mb-4">
+      {/* Header */}
+      <div className="border-b border-border p-4">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-3">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={() => navigate('/projects')}
             >
-              ← Back
+              <ArrowLeft className="size-4" />
+              Back
             </Button>
-            <h2 className="text-2xl font-bold">{project.name}</h2>
+            <h2 className="text-xl font-bold">{project.name}</h2>
           </div>
           {project.runCommand && (
-            <Button variant="primary" size="sm">
-              Run Project
-            </Button>
+            runningProcess ? (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={handleStopProject}
+                disabled={processLoading}
+              >
+                {processLoading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Square className="size-4" />
+                )}
+                Stop
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                onClick={handleRunProject}
+                disabled={processLoading}
+              >
+                {processLoading ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Play className="size-4" />
+                )}
+                Run Project
+              </Button>
+            )
           )}
         </div>
-        <div className="flex gap-2 mb-3">
+        <div className="flex gap-2">
           {project.languages.map((lang) => (
-            <span
-              key={lang}
-              className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded text-sm"
-            >
+            <Badge key={lang} variant="outline">
               {lang}
-            </span>
+            </Badge>
           ))}
           {project.frameworks.map((fw) => (
-            <span
-              key={fw}
-              className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded text-sm"
-            >
+            <Badge key={fw} variant="secondary">
               {fw}
-            </span>
+            </Badge>
           ))}
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant={view === 'lesson' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => setView('lesson')}
-          >
-            Lesson
-          </Button>
-          <Button
-            variant={view === 'code' ? 'primary' : 'outline'}
-            size="sm"
-            onClick={() => setView('code')}
-          >
-            Code
-          </Button>
         </div>
       </div>
 
-      <div className="flex-1 flex gap-4 overflow-hidden">
-        <div className="w-64 border-r border-gray-700 overflow-auto">
-          <FileTree
-            projectPath={project.path}
-            onFileSelect={handleFileSelect}
-            selectedFile={selectedFile}
-          />
+      {/* Main Content */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* File Tree Sidebar */}
+        <div className="w-64 border-r border-border">
+          <ScrollArea className="h-full">
+            <div className="p-2">
+              <FileTree
+                projectPath={project.path}
+                onFileSelect={handleFileSelect}
+                selectedFile={selectedFile}
+              />
+            </div>
+          </ScrollArea>
         </div>
 
-        <div className="flex-1 overflow-auto">
-          {view === 'lesson' ? (
-            <LessonViewer
-              projectPath={project.path}
-              lessonPath={project.lessonFile}
-            />
-          ) : (
-            <div className="p-6">
-              {selectedFile ? (
-                <div>
-                  <h3 className="text-lg font-semibold mb-4 text-gray-300">
-                    {selectedFile.split('/').pop()}
-                  </h3>
-                  <pre className="bg-gray-900 p-4 rounded overflow-auto text-sm text-gray-300">
-                    <code>{fileContent}</code>
-                  </pre>
-                </div>
-              ) : (
-                <div className="text-gray-400">Select a file to view its contents</div>
-              )}
+        {/* Content Area */}
+        <div className="flex-1 overflow-hidden">
+          <Tabs defaultValue="lesson" className="h-full flex flex-col">
+            <div className="border-b border-border px-4">
+              <TabsList className="bg-transparent h-12">
+                <TabsTrigger value="lesson" className="gap-2">
+                  <BookOpen className="size-4" />
+                  Lesson
+                </TabsTrigger>
+                <TabsTrigger value="code" className="gap-2">
+                  <Code className="size-4" />
+                  Code
+                </TabsTrigger>
+              </TabsList>
             </div>
-          )}
+
+            <TabsContent value="lesson" className="flex-1 overflow-auto m-0 p-4">
+              <LessonViewer
+                projectPath={project.path}
+                lessonPath={project.lessonFile}
+              />
+            </TabsContent>
+
+            <TabsContent value="code" className="flex-1 overflow-auto m-0 p-4">
+              {selectedFile ? (
+                <Card>
+                  <CardHeader className="py-3">
+                    <CardTitle className="text-sm font-mono">
+                      {selectedFile.split('/').pop()}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <ScrollArea className="h-[calc(100vh-300px)]">
+                      <pre className="p-4 text-sm font-mono text-muted-foreground">
+                        <code>{fileContent}</code>
+                      </pre>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="text-center text-muted-foreground py-12">
+                  Select a file from the tree to view its contents
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
         </div>
       </div>
     </div>

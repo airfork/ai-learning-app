@@ -1,13 +1,12 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import path from 'path'
-import { fileURLToPath } from 'url'
-import { initializeDatabase, closeDatabase } from './database/db.js'
-import { registerDatabaseHandlers } from './ipc/database-handlers.js'
-import { registerDialogHandlers } from './ipc/dialog-handlers.js'
-import { registerScannerHandlers } from './ipc/scanner-handlers.js'
-import { registerFilesystemHandlers } from './ipc/filesystem-handlers.js'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+import os from 'os'
+import { initializeDatabase, closeDatabase } from './database/db'
+import { registerDatabaseHandlers } from './ipc/database-handlers'
+import { registerDialogHandlers } from './ipc/dialog-handlers'
+import { registerScannerHandlers } from './ipc/scanner-handlers'
+import { registerFilesystemHandlers } from './ipc/filesystem-handlers'
+import { registerProcessHandlers, cleanupStaleProcesses } from './ipc/process-handlers'
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
 
@@ -30,12 +29,20 @@ function createWindow() {
   }
 }
 
+// Register app-level handlers
+function registerAppHandlers() {
+  ipcMain.handle('app:getHomePath', () => os.homedir())
+}
+
 app.whenReady().then(() => {
   initializeDatabase()
+  cleanupStaleProcesses()
+  registerAppHandlers()
   registerDatabaseHandlers()
   registerDialogHandlers()
   registerScannerHandlers()
   registerFilesystemHandlers()
+  registerProcessHandlers()
   createWindow()
 
   app.on('activate', () => {

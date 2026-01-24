@@ -7,6 +7,27 @@ export interface FileNode {
   children?: FileNode[]
 }
 
+export interface ProcessRecord {
+  id: string
+  projectId: string
+  pid: number | null
+  command: string
+  cwd: string
+  startedAt: string | null
+  status: 'running' | 'stopped' | 'crashed'
+  port: number | null
+  logFile: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProcessStartResult {
+  id: string
+  managerId: string
+  pid: number
+  status: string
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -32,6 +53,20 @@ declare global {
       getFileTree: (path: string) => Promise<FileNode[]>
       readFile: (path: string) => Promise<string>
       fileExists: (path: string) => Promise<boolean>
+      getHomePath: () => Promise<string>
+
+      // Process management
+      startProcess: (projectId: string, command: string, cwd: string) => Promise<ProcessStartResult>
+      stopProcess: (id: string) => Promise<{ success: boolean; error?: string }>
+      getRunningProcesses: () => Promise<ProcessRecord[]>
+      getProcessesByProject: (projectId: string) => Promise<ProcessRecord[]>
+      isProjectRunning: (projectId: string) => Promise<boolean>
+      getProcessById: (id: string) => Promise<ProcessRecord | null>
+
+      // Process event listeners
+      onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => () => void
+      onProcessExit: (callback: (data: { id: string; code: number | null; signal: string | null }) => void) => () => void
+      onProcessError: (callback: (data: { id: string; error: string }) => void) => () => void
     }
   }
 }
