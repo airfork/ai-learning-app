@@ -31,9 +31,12 @@ export default function ChatInterface({
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-    }
+    // Use requestAnimationFrame to ensure content is rendered before scrolling
+    requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+      }
+    })
   }, [messages])
 
   async function handleSubmit(e?: React.FormEvent) {
