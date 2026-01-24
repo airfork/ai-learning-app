@@ -7,7 +7,6 @@ export interface ProcessInfo {
   projectId: string
   pid: number
   command: string
-  args: string[]
   cwd: string
   startedAt: string
   status: 'running' | 'stopped' | 'crashed'
@@ -23,11 +22,11 @@ class ProcessManager extends EventEmitter {
   private processes: Map<string, ChildProcess> = new Map()
   private processInfo: Map<string, ProcessInfo> = new Map()
 
-  spawn(projectId: string, command: string, args: string[], cwd: string): ProcessInfo {
+  spawn(projectId: string, command: string, cwd: string): ProcessInfo {
     const id = uuid()
     const startedAt = new Date().toISOString()
 
-    const proc = spawn(command, args, {
+    const proc = spawn(command, [], {
       cwd,
       shell: true,
       env: { ...process.env, FORCE_COLOR: '1' }
@@ -38,7 +37,6 @@ class ProcessManager extends EventEmitter {
       projectId,
       pid: proc.pid!,
       command,
-      args,
       cwd,
       startedAt,
       status: 'running'

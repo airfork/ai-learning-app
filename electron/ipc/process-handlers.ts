@@ -8,12 +8,9 @@ const managerToDbIdMap = new Map<string, string>()
 export function registerProcessHandlers() {
   // Start a process for a project
   ipcMain.handle('process:start', async (_event, projectId: string, command: string, cwd: string) => {
-    // Parse command into command and args
-    const parts = command.split(' ')
-    const cmd = parts[0]
-    const args = parts.slice(1)
-
-    const info = processManager.spawn(projectId, cmd, args, cwd)
+    // Don't split the command - pass it whole and let the shell handle parsing
+    // This preserves quoted arguments and complex commands like "npm run dev -- --port 3000"
+    const info = processManager.spawn(projectId, command, cwd)
 
     // Persist to database
     const record = processRepo.createProcess({
