@@ -574,17 +574,20 @@ Make it engaging and educational.`
     // Update status to planning
     threadsRepo.updateThreadStatus(threadId, 'planning')
 
-    // Get project path
+    // Get project path - create project if it doesn't exist yet
     let projectPath: string
     if (thread.projectId) {
       const project = projectsRepo.getProjectById(thread.projectId)
       if (project) {
         projectPath = project.path
       } else {
-        return // Can't re-plan without project
+        // Project was deleted, create new one
+        projectPath = this.createNewProject(threadId, thread.userPrompt)
       }
     } else {
-      return // Can't re-plan without project
+      // No project yet (user sent guidance during initial planning)
+      // Create the project now so we can re-plan with their feedback
+      projectPath = this.createNewProject(threadId, thread.userPrompt)
     }
 
     // Re-run planner with all context
