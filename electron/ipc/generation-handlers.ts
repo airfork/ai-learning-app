@@ -40,7 +40,7 @@ export function registerGenerationHandlers() {
 
   ipcMain.handle('generation:threads:delete', async (_, id: string) => {
     // Delete associated tasks first
-    tasksRepo.deleteTasksByThread(id)
+    tasksRepo.deleteTasksByThreadId(id)
     threadsRepo.deleteThread(id)
   })
 
