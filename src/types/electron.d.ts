@@ -55,6 +55,14 @@ export interface GenerationTask {
   updatedAt: string
 }
 
+export interface GenerationMessage {
+  id: string
+  threadId: string
+  role: 'user' | 'system'
+  content: string
+  createdAt: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -156,6 +164,10 @@ declare global {
       startGeneration: (threadId: string) => Promise<{ success: boolean; error?: string }>
       cancelGeneration: (threadId: string) => Promise<{ success: boolean }>
       getActiveGenerations: () => Promise<string[]>
+
+      // Generation messages
+      getGenerationMessages: (threadId: string) => Promise<GenerationMessage[]>
+      sendGenerationMessage: (threadId: string, content: string) => Promise<{ message: GenerationMessage; replanning: boolean }>
 
       // Generation event listener
       onGenerationEvent: (callback: (event: {
