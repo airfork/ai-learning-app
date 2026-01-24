@@ -248,6 +248,13 @@ Keep it simple but educational. Include a README.md and any necessary configurat
         } as GenerationEvent)
 
       } catch (error) {
+        // Check if task was cancelled during execution - don't overwrite cancelled status
+        const currentTask = tasksRepo.getTaskById(nextTask.id)
+        if (currentTask?.status === 'cancelled') {
+          // Task was cancelled while running - preserve cancelled status
+          continue
+        }
+
         const errorMessage = error instanceof Error ? error.message : 'Unknown error'
         tasksRepo.updateTaskError(nextTask.id, errorMessage)
 
