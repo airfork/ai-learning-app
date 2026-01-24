@@ -15,5 +15,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory'),
 
   scanDirectory: (path: string) => ipcRenderer.invoke('scanner:scan', path),
-  syncProjects: (path: string) => ipcRenderer.invoke('scanner:syncProjects', path)
+  syncProjects: (path: string) => ipcRenderer.invoke('scanner:syncProjects', path),
+
+  getFileTree: (path: string) => ipcRenderer.invoke('fs:getFileTree', path),
+  readFile: (path: string) => ipcRenderer.invoke('fs:readFile', path),
+  fileExists: (path: string) => ipcRenderer.invoke('fs:fileExists', path)
 })

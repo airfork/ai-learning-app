@@ -1,5 +1,12 @@
 import type { Project, Settings } from './database'
 
+export interface FileNode {
+  name: string
+  path: string
+  type: 'file' | 'directory'
+  children?: FileNode[]
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -22,6 +29,9 @@ declare global {
         runCommand: string | null
       }[]>
       syncProjects: (path: string) => Promise<{ added: string[]; total: number }>
+      getFileTree: (path: string) => Promise<FileNode[]>
+      readFile: (path: string) => Promise<string>
+      fileExists: (path: string) => Promise<boolean>
     }
   }
 }
