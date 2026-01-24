@@ -1,8 +1,22 @@
 import { useState, useEffect } from 'react'
 import { useSettings } from '../hooks/useSettings'
-import Button from '../components/ui/Button'
-import Input from '../components/ui/Input'
-import Select from '../components/ui/Select'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 
 export default function Settings() {
   const { settings, loading, saving, save } = useSettings()
@@ -40,101 +54,144 @@ export default function Settings() {
 
   if (loading) {
     return (
-      <div>
+      <div className="p-6">
         <h2 className="text-2xl font-bold mb-4">Settings</h2>
-        <p className="text-gray-400">Loading settings...</p>
+        <p className="text-muted-foreground">Loading settings...</p>
       </div>
     )
   }
 
   return (
-    <div>
+    <div className="p-6 max-w-4xl">
       <h2 className="text-2xl font-bold mb-6">Settings</h2>
 
-      <form onSubmit={handleSubmit} className="space-y-8 max-w-2xl">
-        <section>
-          <h3 className="text-lg font-semibold mb-4">Project Directory</h3>
-          <div className="flex gap-2">
-            <div className="flex-1">
-              <Input
-                label="Projects Directory"
-                value={formData.projectsDirectory}
-                onChange={(e) => handleChange('projectsDirectory', e.target.value)}
-                placeholder="/path/to/projects"
-              />
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Project Directory</CardTitle>
+            <CardDescription>
+              The directory where your AI learning projects are stored
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-3">
+              <div className="flex-1 space-y-2">
+                <Label htmlFor="projectsDirectory">Directory Path</Label>
+                <Input
+                  id="projectsDirectory"
+                  value={formData.projectsDirectory}
+                  onChange={(e) => handleChange('projectsDirectory', e.target.value)}
+                  placeholder="/path/to/projects"
+                />
+              </div>
+              <div className="flex items-end">
+                <Button type="button" variant="secondary" onClick={handleBrowseDirectory}>
+                  Browse
+                </Button>
+              </div>
             </div>
-            <div className="flex items-end">
-              <Button type="button" onClick={handleBrowseDirectory}>
-                Browse
-              </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Generation Settings</CardTitle>
+            <CardDescription>
+              Configure how AI projects are generated
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="maxParallelGenerators">Max Parallel Generators</Label>
+                <Input
+                  id="maxParallelGenerators"
+                  type="number"
+                  value={formData.maxParallelGenerators}
+                  onChange={(e) => handleChange('maxParallelGenerators', parseInt(e.target.value))}
+                  min={1}
+                  max={10}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="maxIterationsPerTask">Max Iterations Per Task</Label>
+                <Input
+                  id="maxIterationsPerTask"
+                  type="number"
+                  value={formData.maxIterationsPerTask}
+                  onChange={(e) => handleChange('maxIterationsPerTask', parseInt(e.target.value))}
+                  min={1}
+                  max={20}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="qualityThreshold">Quality Threshold</Label>
+                <Input
+                  id="qualityThreshold"
+                  type="number"
+                  step={0.1}
+                  value={formData.qualityThreshold}
+                  onChange={(e) => handleChange('qualityThreshold', parseFloat(e.target.value))}
+                  min={0}
+                  max={1}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="maxTasksPerProject">Max Tasks Per Project</Label>
+                <Input
+                  id="maxTasksPerProject"
+                  type="number"
+                  value={formData.maxTasksPerProject}
+                  onChange={(e) => handleChange('maxTasksPerProject', parseInt(e.target.value))}
+                  min={1}
+                  max={100}
+                />
+              </div>
             </div>
-          </div>
-        </section>
+          </CardContent>
+        </Card>
 
-        <section>
-          <h3 className="text-lg font-semibold mb-4">Generation Settings</h3>
-          <div className="space-y-4">
-            <Input
-              label="Max Parallel Generators"
-              type="number"
-              value={formData.maxParallelGenerators}
-              onChange={(e) => handleChange('maxParallelGenerators', parseInt(e.target.value))}
-              min="1"
-              max="10"
-            />
-            <Input
-              label="Max Iterations Per Task"
-              type="number"
-              value={formData.maxIterationsPerTask}
-              onChange={(e) => handleChange('maxIterationsPerTask', parseInt(e.target.value))}
-              min="1"
-              max="20"
-            />
-            <Input
-              label="Quality Threshold"
-              type="number"
-              step="0.1"
-              value={formData.qualityThreshold}
-              onChange={(e) => handleChange('qualityThreshold', parseFloat(e.target.value))}
-              min="0"
-              max="1"
-            />
-            <Input
-              label="Max Tasks Per Project"
-              type="number"
-              value={formData.maxTasksPerProject}
-              onChange={(e) => handleChange('maxTasksPerProject', parseInt(e.target.value))}
-              min="1"
-              max="100"
-            />
-          </div>
-        </section>
+        <Card>
+          <CardHeader>
+            <CardTitle>RAG & Indexing</CardTitle>
+            <CardDescription>
+              Configure how projects are indexed for search
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="embeddingStrategy">Embedding Strategy</Label>
+                <Select
+                  value={formData.embeddingStrategy}
+                  onValueChange={(value) => handleChange('embeddingStrategy', value)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select strategy" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="local">Local</SelectItem>
+                    <SelectItem value="codex">Codex</SelectItem>
+                    <SelectItem value="hybrid">Hybrid</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="refreshIntervalMinutes">Refresh Interval (minutes)</Label>
+                <Input
+                  id="refreshIntervalMinutes"
+                  type="number"
+                  value={formData.refreshIntervalMinutes}
+                  onChange={(e) => handleChange('refreshIntervalMinutes', parseInt(e.target.value))}
+                  min={1}
+                  max={1440}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        <section>
-          <h3 className="text-lg font-semibold mb-4">RAG & Indexing</h3>
-          <div className="space-y-4">
-            <Select
-              label="Embedding Strategy"
-              value={formData.embeddingStrategy}
-              onChange={(e) => handleChange('embeddingStrategy', e.target.value)}
-              options={[
-                { value: 'local', label: 'Local' },
-                { value: 'codex', label: 'Codex' },
-                { value: 'hybrid', label: 'Hybrid' }
-              ]}
-            />
-            <Input
-              label="Refresh Interval (minutes)"
-              type="number"
-              value={formData.refreshIntervalMinutes}
-              onChange={(e) => handleChange('refreshIntervalMinutes', parseInt(e.target.value))}
-              min="1"
-              max="1440"
-            />
-          </div>
-        </section>
-
-        <div className="pt-4">
+        <div className="flex justify-end">
           <Button type="submit" disabled={saving}>
             {saving ? 'Saving...' : 'Save Settings'}
           </Button>

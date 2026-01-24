@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
-import { scanDirectory } from '../services/project-scanner.js'
-import * as projectsRepo from '../database/repositories/projects.js'
+import { scanDirectory } from '../services/project-scanner'
+import * as projectsRepo from '../database/repositories/projects'
 
 export function registerScannerHandlers() {
   ipcMain.handle('scanner:scan', async (_, dirPath: string) => {

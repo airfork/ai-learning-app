@@ -2,8 +2,15 @@ import { useState, useMemo } from 'react'
 import { useProjects } from '../hooks/useProjects'
 import { useSettings } from '../hooks/useSettings'
 import ProjectCard from '../components/ProjectCard'
-import Button from '../components/ui/Button'
-import Select from '../components/ui/Select'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { RefreshCw } from 'lucide-react'
 
 export default function Projects() {
   const { projects, loading, reload } = useProjects()
@@ -56,56 +63,58 @@ export default function Projects() {
 
   if (loading) {
     return (
-      <div>
+      <div className="p-6">
         <h2 className="text-2xl font-bold mb-4">Projects</h2>
-        <p className="text-gray-400">Loading projects...</p>
+        <p className="text-muted-foreground">Loading projects...</p>
       </div>
     )
   }
 
   return (
-    <div>
+    <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-bold">Projects</h2>
         <Button onClick={handleSync} disabled={syncing}>
+          <RefreshCw className={syncing ? 'animate-spin' : ''} />
           {syncing ? 'Syncing...' : 'Sync Projects'}
         </Button>
       </div>
 
       <div className="flex gap-4 mb-6">
-        <div className="w-48">
-          <Select
-            label="Language"
-            value={languageFilter}
-            onChange={(e) => setLanguageFilter(e.target.value)}
-            options={[
-              { value: 'all', label: 'All Languages' },
-              ...allLanguages.map(lang => ({ value: lang, label: lang }))
-            ]}
-          />
-        </div>
-        <div className="w-48">
-          <Select
-            label="Framework"
-            value={frameworkFilter}
-            onChange={(e) => setFrameworkFilter(e.target.value)}
-            options={[
-              { value: 'all', label: 'All Frameworks' },
-              ...allFrameworks.map(fw => ({ value: fw, label: fw }))
-            ]}
-          />
-        </div>
+        <Select value={languageFilter} onValueChange={setLanguageFilter}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="All Languages" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Languages</SelectItem>
+            {allLanguages.map(lang => (
+              <SelectItem key={lang} value={lang}>{lang}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={frameworkFilter} onValueChange={setFrameworkFilter}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="All Frameworks" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Frameworks</SelectItem>
+            {allFrameworks.map(fw => (
+              <SelectItem key={fw} value={fw}>{fw}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       {filteredProjects.length === 0 ? (
         <div className="text-center py-12">
-          <p className="text-gray-400 text-lg mb-4">
+          <p className="text-muted-foreground text-lg mb-4">
             {projects.length === 0
               ? 'No projects found. Click "Sync Projects" to scan your projects directory.'
               : 'No projects match the selected filters.'}
           </p>
           {projects.length === 0 && !settings?.projectsDirectory && (
-            <p className="text-gray-500 text-sm">
+            <p className="text-muted-foreground/70 text-sm">
               Set your projects directory in Settings first.
             </p>
           )}

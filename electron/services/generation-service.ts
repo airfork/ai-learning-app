@@ -36,10 +36,36 @@ class GenerationService extends EventEmitter {
     threadsRepo.updateThreadStatus(threadId, 'planning')
     this.emit('event', { type: 'planning', threadId } as GenerationEvent)
 
-    // Create project directory
+    let projectPath: string
+
+    // Check if thread already has a project
+    if (thread.projectId) {
+      const existingProject = projectsRepo.getProjectById(thread.projectId)
+      if (existingProject) {
+        projectPath = existingProject.path
+
+        // Reset project status for regeneration
+        projectsRepo.updateProject(existingProject.id, { status: 'generating' })
+
+        // Clear existing tasks for this thread (they'll be regenerated)
+        tasksRepo.deleteTasksByThreadId(threadId)
+      } else {
+        // Project was deleted, create new one
+        projectPath = this.createNewProject(threadId, thread.userPrompt)
+      }
+    } else {
+      // No existing project, create new one
+      projectPath = this.createNewProject(threadId, thread.userPrompt)
+    }
+
+    // Start the planning phase
+    await this.runPlanner(threadId, thread.userPrompt, projectPath)
+  }
+
+  private createNewProject(threadId: string, userPrompt: string): string {
     const settings = settingsRepo.getAllSettings()
     const projectsDir = settings.projectsDirectory || path.join(os.homedir(), 'AILearningProjects')
-    const projectName = this.generateProjectName(thread.userPrompt)
+    const projectName = this.generateProjectName(userPrompt)
     const projectPath = path.join(projectsDir, projectName)
 
     try {
@@ -50,7 +76,6 @@ class GenerationService extends EventEmitter {
       throw new Error(`Failed to create directory ${projectPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
 
-    // Create project in database
     const project = projectsRepo.createProject({
       path: projectPath,
       name: projectName
@@ -59,8 +84,7 @@ class GenerationService extends EventEmitter {
     // Link thread to project
     threadsRepo.updateThreadProjectId(threadId, project.id)
 
-    // Start the planning phase
-    await this.runPlanner(threadId, thread.userPrompt, projectPath)
+    return projectPath
   }
 
   private generateProjectName(prompt: string): string {

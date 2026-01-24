@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { FileNode } from '../types/electron'
+import { cn } from '@/lib/utils'
+import { ChevronRight, ChevronDown, File, Folder } from 'lucide-react'
 
 interface FileTreeProps {
   projectPath: string
@@ -22,12 +24,16 @@ function FileTreeNode({ node, depth, onFileSelect, selectedFile, defaultExpanded
     return (
       <button
         onClick={() => onFileSelect(node.path)}
-        className={`w-full text-left px-2 py-1 hover:bg-gray-700 rounded transition-colors ${
-          selectedFile === node.path ? 'bg-blue-600 text-white' : 'text-gray-300'
-        }`}
+        className={cn(
+          'w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2',
+          selectedFile === node.path
+            ? 'bg-primary text-primary-foreground'
+            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+        )}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
       >
-        <span className="text-sm">{node.name}</span>
+        <File className="size-3.5 shrink-0" />
+        <span className="text-sm truncate">{node.name}</span>
       </button>
     )
   }
@@ -36,12 +42,16 @@ function FileTreeNode({ node, depth, onFileSelect, selectedFile, defaultExpanded
     <div>
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full text-left px-2 py-1 hover:bg-gray-700 rounded transition-colors text-gray-300"
+        className="w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2 text-foreground hover:bg-accent"
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
       >
-        <span className="text-sm">
-          {isExpanded ? '▼' : '▶'} {node.name}
-        </span>
+        {isExpanded ? (
+          <ChevronDown className="size-3.5 shrink-0" />
+        ) : (
+          <ChevronRight className="size-3.5 shrink-0" />
+        )}
+        <Folder className="size-3.5 shrink-0 text-primary" />
+        <span className="text-sm truncate">{node.name}</span>
       </button>
       {isExpanded && node.children && (
         <div>
@@ -82,11 +92,11 @@ export default function FileTree({ projectPath, onFileSelect, selectedFile }: Fi
   }
 
   if (loading) {
-    return <div className="text-gray-400 p-4">Loading files...</div>
+    return <div className="text-muted-foreground p-4 text-sm">Loading files...</div>
   }
 
   if (fileTree.length === 0) {
-    return <div className="text-gray-400 p-4">No files found</div>
+    return <div className="text-muted-foreground p-4 text-sm">No files found</div>
   }
 
   return (

@@ -1,10 +1,8 @@
 import Database from 'better-sqlite3'
 import path from 'path'
 import fs from 'fs'
+import os from 'os'
 import { app } from 'electron'
-import { fileURLToPath } from 'url'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 let db: Database.Database | null = null
 
@@ -29,13 +27,21 @@ export function initializeDatabase(): void {
 
   database.exec(schema)
 
+  // Default projects directory at ~/AILearningProjects
+  const defaultProjectsDir = path.join(os.homedir(), 'AILearningProjects')
+
+  // Create the directory if it doesn't exist
+  if (!fs.existsSync(defaultProjectsDir)) {
+    fs.mkdirSync(defaultProjectsDir, { recursive: true })
+  }
+
   // Insert default settings if not exist
   const insertSetting = database.prepare(`
     INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)
   `)
 
   const defaults = [
-    ['projects_directory', ''],
+    ['projects_directory', defaultProjectsDir],
     ['max_parallel_generators', '2'],
     ['max_iterations_per_task', '3'],
     ['quality_threshold', '3.5'],

@@ -178,9 +178,11 @@ export function resetTaskForRetry(id: string): GenerationTask | null {
   return getTaskById(id)
 }
 
-export function deleteTasksByThread(threadId: string): void {
+export function deleteTasksByThreadId(threadId: string): number {
   const db = getDatabase()
-  db.prepare('DELETE FROM generation_tasks WHERE thread_id = ?').run(threadId)
+  const stmt = db.prepare('DELETE FROM generation_tasks WHERE thread_id = ?')
+  const result = stmt.run(threadId)
+  return result.changes
 }
 
 export function areAllTasksComplete(threadId: string): boolean {

@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
-import * as projectsRepo from '../database/repositories/projects.js'
-import * as settingsRepo from '../database/repositories/settings.js'
+import * as projectsRepo from '../database/repositories/projects'
+import * as settingsRepo from '../database/repositories/settings'
 
 export function registerDatabaseHandlers() {
   ipcMain.handle('db:projects:getAll', () => projectsRepo.getAllProjects())

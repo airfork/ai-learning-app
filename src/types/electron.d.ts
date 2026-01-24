@@ -69,6 +69,25 @@ export interface ChatHistory {
   updatedAt: string
 }
 
+export interface LearningProgress {
+  id: string
+  projectId: string
+  viewedAt: string | null
+  lessonCompleted: boolean
+  conceptsExposed: string[]
+  timeSpent: number
+  chatHistoryPath: string | null
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProgressStats {
+  totalTimeSpent: number
+  totalConcepts: string[]
+  completedLessons: number
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -151,6 +170,17 @@ declare global {
       getChatHistory: (projectId: string) => Promise<ChatHistory>
       sendChatMessage: (projectId: string, projectPath: string, message: string) => Promise<ChatMessage>
       clearChatHistory: (projectId: string) => Promise<{ success: boolean }>
+
+      // Learning Progress
+      getProgressByProject: (projectId: string) => Promise<LearningProgress | null>
+      getAllProgress: () => Promise<LearningProgress[]>
+      getRecentlyViewed: (limit?: number) => Promise<LearningProgress[]>
+      recordView: (projectId: string) => Promise<LearningProgress>
+      addTimeSpent: (projectId: string, seconds: number) => Promise<LearningProgress>
+      markLessonComplete: (projectId: string, completed: boolean) => Promise<LearningProgress>
+      addConceptExposed: (projectId: string, concept: string) => Promise<LearningProgress>
+      updateProgressNotes: (projectId: string, notes: string) => Promise<LearningProgress>
+      getProgressStats: () => Promise<ProgressStats>
     }
   }
 }

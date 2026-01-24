@@ -1,7 +1,7 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
 import type { Project } from '../types/database'
-import type { ProcessRecord, ChatMessage } from '../types/electron'
+import type { ProcessRecord, ChatMessage, LearningProgress } from '../types/electron'
 import FileTree from '../components/FileTree'
 import LessonViewer from '../components/LessonViewer'
 import ChatInterface from '../components/ChatInterface'
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle, Clock, CheckCircle2, Circle } from 'lucide-react'
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -23,6 +23,7 @@ export default function ProjectDetail() {
   const [processLoading, setProcessLoading] = useState(false)
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatLoading, setChatLoading] = useState(false)
+  const [progress, setProgress] = useState<LearningProgress | null>(null)
 
   const checkRunningProcess = useCallback(async () => {
     if (!id) return
@@ -60,6 +61,25 @@ export default function ProjectDetail() {
       }
     }
     loadChatHistory()
+  }, [id])
+
+  // Record view and track time spent
+  useEffect(() => {
+    if (!id) return
+
+    // Record the view
+    window.electronAPI.recordView(id).then(setProgress).catch(console.error)
+
+    // Track time spent - save every 30 seconds
+    const interval = setInterval(() => {
+      window.electronAPI.addTimeSpent(id, 30).then(setProgress).catch(console.error)
+    }, 30000)
+
+    return () => {
+      clearInterval(interval)
+      // Save any remaining time on unmount
+      window.electronAPI.addTimeSpent(id, 5).catch(console.error)
+    }
   }, [id])
 
   async function loadProject() {
@@ -119,6 +139,25 @@ export default function ProjectDetail() {
     } finally {
       setProcessLoading(false)
     }
+  }
+
+  async function handleToggleLessonComplete() {
+    if (!id || !progress) return
+    try {
+      const updated = await window.electronAPI.markLessonComplete(id, !progress.lessonCompleted)
+      setProgress(updated)
+    } catch (error) {
+      console.error('Failed to toggle lesson completion:', error)
+    }
+  }
+
+  function formatTimeSpent(seconds: number): string {
+    if (seconds < 60) return `${seconds}s`
+    const minutes = Math.floor(seconds / 60)
+    if (minutes < 60) return `${minutes}m`
+    const hours = Math.floor(minutes / 60)
+    const remainingMins = minutes % 60
+    return `${hours}h ${remainingMins}m`
   }
 
   async function handleSendChatMessage(message: string) {
@@ -213,17 +252,43 @@ export default function ProjectDetail() {
             )
           )}
         </div>
-        <div className="flex gap-2">
-          {project.languages.map((lang) => (
-            <Badge key={lang} variant="outline">
-              {lang}
-            </Badge>
-          ))}
-          {project.frameworks.map((fw) => (
-            <Badge key={fw} variant="secondary">
-              {fw}
-            </Badge>
-          ))}
+        <div className="flex items-center justify-between">
+          <div className="flex gap-2">
+            {project.languages.map((lang) => (
+              <Badge key={lang} variant="outline">
+                {lang}
+              </Badge>
+            ))}
+            {project.frameworks.map((fw) => (
+              <Badge key={fw} variant="secondary">
+                {fw}
+              </Badge>
+            ))}
+          </div>
+          {progress && (
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <Clock className="size-4" />
+                <span>{formatTimeSpent(progress.timeSpent)}</span>
+              </div>
+              <button
+                onClick={handleToggleLessonComplete}
+                className="flex items-center gap-1 hover:text-foreground transition-colors"
+              >
+                {progress.lessonCompleted ? (
+                  <>
+                    <CheckCircle2 className="size-4 text-green-500" />
+                    <span className="text-green-500">Completed</span>
+                  </>
+                ) : (
+                  <>
+                    <Circle className="size-4" />
+                    <span>Mark Complete</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
