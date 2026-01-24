@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow } from 'electron'
 import * as threadsRepo from '../database/repositories/generation-threads'
 import * as tasksRepo from '../database/repositories/generation-tasks'
+import * as messagesRepo from '../database/repositories/generation-messages'
 import { generationService, GenerationEvent } from '../services/generation-service'
 
 export function registerGenerationHandlers() {
@@ -107,5 +108,35 @@ export function registerGenerationHandlers() {
 
   ipcMain.handle('generation:getActive', async () => {
     return generationService.getActiveGenerations()
+  })
+
+  // Message handlers
+  ipcMain.handle('generation:messages:getByThread', async (_, threadId: string) => {
+    return messagesRepo.getMessagesByThreadId(threadId)
+  })
+
+  ipcMain.handle('generation:messages:send', async (_, threadId: string, content: string) => {
+    // Create the user message
+    const message = messagesRepo.createMessage({
+      threadId,
+      role: 'user',
+      content
+    })
+
+    // Trigger re-planning
+    const thread = threadsRepo.getThreadById(threadId)
+    if (thread && ['planning', 'generating', 'reviewing'].includes(thread.status)) {
+      // Add system message about re-planning
+      messagesRepo.createMessage({
+        threadId,
+        role: 'system',
+        content: 'Re-planning with your feedback...'
+      })
+
+      // Trigger re-planning in generation service
+      generationService.handleUserGuidance(threadId)
+    }
+
+    return { message, replanning: thread !== null && ['planning', 'generating', 'reviewing'].includes(thread?.status ?? '') }
   })
 }
