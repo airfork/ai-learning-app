@@ -412,6 +412,11 @@ Data: ${JSON.stringify(task.taskData, null, 2)}`
     const thread = threadsRepo.getThreadById(threadId)
     if (!thread || !thread.projectId) return
 
+    // Check if thread was cancelled before finalization
+    if (thread.status === 'cancelled') {
+      return
+    }
+
     // Generate lesson file
     const lessonPrompt = `Based on this project, create a LESSON.md file that teaches the key concepts.
 The lesson should:
