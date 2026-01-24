@@ -42,9 +42,12 @@ class GenerationService extends EventEmitter {
     const projectName = this.generateProjectName(thread.userPrompt)
     const projectPath = path.join(projectsDir, projectName)
 
-    // Ensure directory exists
-    if (!fs.existsSync(projectPath)) {
-      fs.mkdirSync(projectPath, { recursive: true })
+    try {
+      if (!fs.existsSync(projectPath)) {
+        fs.mkdirSync(projectPath, { recursive: true })
+      }
+    } catch (error) {
+      throw new Error(`Failed to create directory ${projectPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
 
     // Create project in database
@@ -224,7 +227,73 @@ Keep it simple but educational. Include a README.md and any necessary configurat
     projectPath: string
   ) {
     const taskPrompt = this.buildTaskPrompt(task)
-    await this.spawnClaude(threadId, taskPrompt, projectPath)
+    const output = await this.spawnClaude(threadId, taskPrompt, projectPath)
+
+    if (task.taskType === 'create_file' && task.taskData.path) {
+      const normalizedPath = path.normalize(task.taskData.path as string)
+      if (normalizedPath.startsWith('..') || path.isAbsolute(normalizedPath)) {
+        throw new Error(`Invalid file path: ${task.taskData.path}`)
+      }
+
+      const filePath = path.join(projectPath, normalizedPath)
+
+      const resolvedPath = path.resolve(filePath)
+      const resolvedProjectPath = path.resolve(projectPath)
+      if (!resolvedPath.startsWith(resolvedProjectPath + path.sep)) {
+        throw new Error(`Path traversal detected: ${task.taskData.path}`)
+      }
+
+      const fileDir = path.dirname(filePath)
+
+      try {
+        if (!fs.existsSync(fileDir)) {
+          fs.mkdirSync(fileDir, { recursive: true })
+        }
+      } catch (error) {
+        throw new Error(`Failed to create directory ${fileDir}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      }
+
+      const content = this.extractCodeFromOutput(output, filePath)
+      try {
+        fs.writeFileSync(filePath, content, 'utf-8')
+      } catch (error) {
+        throw new Error(`Failed to write file ${filePath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      }
+    } else if (task.taskType === 'create_readme') {
+      const readmePath = path.join(projectPath, 'README.md')
+      try {
+        fs.writeFileSync(readmePath, output.trim(), 'utf-8')
+      } catch (error) {
+        throw new Error(`Failed to write file ${readmePath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      }
+    } else if (task.taskType === 'create_lesson') {
+      const lessonPath = path.join(projectPath, 'LESSON.md')
+      try {
+        fs.writeFileSync(lessonPath, output.trim(), 'utf-8')
+      } catch (error) {
+        throw new Error(`Failed to write file ${lessonPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      }
+    }
+  }
+
+  private extractCodeFromOutput(output: string, filePath: string): string {
+    // Try to extract code from markdown code blocks
+    const ext = path.extname(filePath).slice(1)
+    const codeBlockRegex = new RegExp(`\`\`\`(?:${ext})?\\n([\\s\\S]*?)\`\`\``, 'i')
+    const match = output.match(codeBlockRegex)
+
+    if (match) {
+      return match[1].trim()
+    }
+
+    // Fallback: try generic code block
+    const genericMatch = output.match(/```\w*\n([\s\S]*?)```/)
+    if (genericMatch) {
+      return genericMatch[1].trim()
+    }
+
+    // No code block found, return trimmed output
+    return output.trim()
   }
 
   private buildTaskPrompt(task: tasksRepo.GenerationTask): string {
@@ -237,7 +306,9 @@ Write production-quality code with:
 - Proper error handling
 - Good coding practices
 
-This is for a learning project, so include educational comments explaining what the code does.`
+This is for a learning project, so include educational comments explaining what the code does.
+
+IMPORTANT: Output ONLY the file content wrapped in a markdown code block. Do not include any other text before or after the code block.`
 
       case 'create_readme':
         return `Create a comprehensive README.md that includes:
@@ -245,14 +316,18 @@ This is for a learning project, so include educational comments explaining what 
 - Setup instructions
 - How to run the project
 - Key concepts covered
-- Learning objectives`
+- Learning objectives
+
+Output ONLY the content in markdown format.`
 
       case 'create_lesson':
         return `Create a LESSON.md file that teaches the concepts in this project:
 - Start with an introduction to what will be learned
 - Explain each key concept with examples from the code
 - Include exercises for the learner
-- End with a summary and next steps`
+- End with a summary and next steps
+
+Output ONLY the content in markdown format.`
 
       default:
         return `Execute this task: ${task.taskType}
@@ -276,10 +351,15 @@ The lesson should:
 Make it engaging and educational.`
 
     try {
-      await this.spawnClaude(threadId, lessonPrompt, projectPath)
+      const output = await this.spawnClaude(threadId, lessonPrompt, projectPath)
 
-      // Update project with lesson file path
       const lessonPath = path.join(projectPath, 'LESSON.md')
+      try {
+        fs.writeFileSync(lessonPath, output.trim(), 'utf-8')
+      } catch (error) {
+        throw new Error(`Failed to write file ${lessonPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      }
+
       if (fs.existsSync(lessonPath)) {
         projectsRepo.updateProject(thread.projectId, {
           lessonFile: lessonPath,
@@ -287,7 +367,6 @@ Make it engaging and educational.`
         })
       }
 
-      // Mark thread as complete
       threadsRepo.updateThreadStatus(threadId, 'complete')
 
       this.emit('event', { type: 'complete', threadId } as GenerationEvent)
