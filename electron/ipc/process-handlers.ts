@@ -95,7 +95,8 @@ export function registerProcessHandlers() {
 
     // Update database status based on code
     if (dbId) {
-      processRepo.updateProcessStatus(dbId, code === 0 ? 'stopped' : 'crashed')
+      // null means we couldn't get exit code (reattached process) - assume stopped, not crashed
+      processRepo.updateProcessStatus(dbId, code === 0 || code === null ? 'stopped' : 'crashed')
       managerToDbIdMap.delete(id)
     }
 
