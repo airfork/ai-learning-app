@@ -34,16 +34,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Process event listeners
   onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => {
-    ipcRenderer.on('process:output', (_event: unknown, output: { id: string; type: string; data: string }) => callback(output))
-    return () => ipcRenderer.removeAllListeners('process:output')
+    const handler = (_event: unknown, output: { id: string; type: string; data: string }) => callback(output)
+    ipcRenderer.on('process:output', handler)
+    return () => ipcRenderer.removeListener('process:output', handler)
   },
   onProcessExit: (callback: (data: { id: string; code: number | null; signal: string | null }) => void) => {
-    ipcRenderer.on('process:exit', (_event: unknown, data: { id: string; code: number | null; signal: string | null }) => callback(data))
-    return () => ipcRenderer.removeAllListeners('process:exit')
+    const handler = (_event: unknown, data: { id: string; code: number | null; signal: string | null }) => callback(data)
+    ipcRenderer.on('process:exit', handler)
+    return () => ipcRenderer.removeListener('process:exit', handler)
   },
   onProcessError: (callback: (data: { id: string; error: string }) => void) => {
-    ipcRenderer.on('process:error', (_event: unknown, data: { id: string; error: string }) => callback(data))
-    return () => ipcRenderer.removeAllListeners('process:error')
+    const handler = (_event: unknown, data: { id: string; error: string }) => callback(data)
+    ipcRenderer.on('process:error', handler)
+    return () => ipcRenderer.removeListener('process:error', handler)
   },
 
   // Generation threads
@@ -87,19 +90,31 @@ contextBridge.exposeInMainWorld('electronAPI', {
     message?: string
     data?: Record<string, unknown>
   }) => void) => {
-    ipcRenderer.on('generation:event', (_e: unknown, event: {
+    const handler = (_e: unknown, event: {
       type: string
       threadId: string
       taskId?: string
       message?: string
       data?: Record<string, unknown>
-    }) => callback(event))
-    return () => ipcRenderer.removeAllListeners('generation:event')
+    }) => callback(event)
+    ipcRenderer.on('generation:event', handler)
+    return () => ipcRenderer.removeListener('generation:event', handler)
   },
 
   // Chat
   getChatHistory: (projectId: string) => ipcRenderer.invoke('chat:getHistory', projectId),
   sendChatMessage: (projectId: string, projectPath: string, message: string) =>
     ipcRenderer.invoke('chat:sendMessage', projectId, projectPath, message),
-  clearChatHistory: (projectId: string) => ipcRenderer.invoke('chat:clearHistory', projectId)
+  clearChatHistory: (projectId: string) => ipcRenderer.invoke('chat:clearHistory', projectId),
+
+  // Learning Progress
+  getProgressByProject: (projectId: string) => ipcRenderer.invoke('progress:getByProject', projectId),
+  getAllProgress: () => ipcRenderer.invoke('progress:getAll'),
+  getRecentlyViewed: (limit?: number) => ipcRenderer.invoke('progress:getRecentlyViewed', limit),
+  recordView: (projectId: string) => ipcRenderer.invoke('progress:recordView', projectId),
+  addTimeSpent: (projectId: string, seconds: number) => ipcRenderer.invoke('progress:addTime', projectId, seconds),
+  markLessonComplete: (projectId: string, completed: boolean) => ipcRenderer.invoke('progress:markLessonComplete', projectId, completed),
+  addConceptExposed: (projectId: string, concept: string) => ipcRenderer.invoke('progress:addConcept', projectId, concept),
+  updateProgressNotes: (projectId: string, notes: string) => ipcRenderer.invoke('progress:updateNotes', projectId, notes),
+  getProgressStats: () => ipcRenderer.invoke('progress:getStats')
 })
