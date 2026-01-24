@@ -9,7 +9,7 @@ import fs from 'fs'
 import os from 'os'
 
 export interface GenerationEvent {
-  type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error'
+  type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error' | 'cancelled'
   threadId: string
   taskId?: string
   message?: string
@@ -470,7 +470,23 @@ Make it engaging and educational.`
       this.activeProcesses.delete(threadId)
     }
 
-    threadsRepo.updateThreadStatus(threadId, 'error')
+    // Mark all running/pending tasks as cancelled
+    const tasks = tasksRepo.getTasksByThreadId(threadId)
+    for (const task of tasks) {
+      if (task.status === 'running' || task.status === 'pending') {
+        tasksRepo.updateTaskStatus(task.id, 'cancelled')
+      }
+    }
+
+    // Mark thread as cancelled (not error)
+    threadsRepo.updateThreadStatus(threadId, 'cancelled')
+
+    // Emit cancellation event for UI
+    this.emit('event', {
+      type: 'cancelled',
+      threadId,
+      message: 'Generation was cancelled by user'
+    } as GenerationEvent)
   }
 
   getActiveGenerations(): string[] {
