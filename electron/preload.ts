@@ -82,6 +82,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cancelGeneration: (threadId: string) => ipcRenderer.invoke('generation:cancel', threadId),
   getActiveGenerations: () => ipcRenderer.invoke('generation:getActive'),
 
+  // Generation messages
+  getGenerationMessages: (threadId: string) => ipcRenderer.invoke('generation:messages:getByThread', threadId),
+  sendGenerationMessage: (threadId: string, content: string) =>
+    ipcRenderer.invoke('generation:messages:send', threadId, content),
+
   // Generation event listener
   onGenerationEvent: (callback: (event: {
     type: string
