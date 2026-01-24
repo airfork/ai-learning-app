@@ -4,8 +4,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Square } from 'lucide-react'
-import type { GenerationThread, GenerationTask } from '@/types/electron'
+import { Textarea } from '@/components/ui/textarea'
+import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Square, Send } from 'lucide-react'
+import type { GenerationThread, GenerationTask, GenerationMessage } from '@/types/electron'
 
 const TASK_STATUS_CONFIG: Record<GenerationTask['status'], { icon: React.ReactNode; color: string }> = {
   pending: { icon: <Clock className="size-4" />, color: 'text-muted-foreground' },
@@ -22,17 +23,22 @@ export default function InboxDetail() {
   const [tasks, setTasks] = useState<GenerationTask[]>([])
   const [loading, setLoading] = useState(true)
   const [actionLoading, setActionLoading] = useState(false)
+  const [messages, setMessages] = useState<GenerationMessage[]>([])
+  const [newMessage, setNewMessage] = useState('')
+  const [sendingMessage, setSendingMessage] = useState(false)
 
   const loadData = useCallback(async () => {
     if (!id) return
 
     try {
-      const [threadData, taskData] = await Promise.all([
+      const [threadData, taskData, messageData] = await Promise.all([
         window.electronAPI.getGenerationThread(id),
-        window.electronAPI.getGenerationTasks(id)
+        window.electronAPI.getGenerationTasks(id),
+        window.electronAPI.getGenerationMessages(id)
       ])
       setThread(threadData)
       setTasks(taskData)
+      setMessages(messageData)
     } catch (error) {
       console.error('Failed to load thread:', error)
     } finally {
@@ -73,6 +79,21 @@ export default function InboxDetail() {
       console.error('Failed to cancel generation:', error)
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  async function handleSendMessage() {
+    if (!id || !newMessage.trim()) return
+
+    setSendingMessage(true)
+    try {
+      await window.electronAPI.sendGenerationMessage(id, newMessage.trim())
+      setNewMessage('')
+      loadData()
+    } catch (error) {
+      console.error('Failed to send message:', error)
+    } finally {
+      setSendingMessage(false)
     }
   }
 
@@ -153,6 +174,80 @@ export default function InboxDetail() {
         </CardHeader>
         <CardContent className="pt-0">
           <p className="text-sm">{thread.userPrompt}</p>
+        </CardContent>
+      </Card>
+
+      {/* Messages */}
+      <Card className="mb-6">
+        <CardHeader className="py-4">
+          <CardTitle className="text-sm">Conversation</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-4">
+          {/* Original prompt as first message */}
+          <div className="flex gap-3">
+            <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+              <span className="text-xs">U</span>
+            </div>
+            <div className="flex-1">
+              <p className="text-sm">{thread.userPrompt}</p>
+              <p className="text-xs text-muted-foreground mt-1">Original request</p>
+            </div>
+          </div>
+
+          {/* Additional messages */}
+          {messages.map((msg) => (
+            <div key={msg.id} className="flex gap-3">
+              <div className={`size-6 rounded-full flex items-center justify-center shrink-0 ${
+                msg.role === 'user' ? 'bg-primary/10' : 'bg-muted'
+              }`}>
+                <span className="text-xs">{msg.role === 'user' ? 'U' : 'S'}</span>
+              </div>
+              <div className="flex-1">
+                <p className={`text-sm ${msg.role === 'system' ? 'text-muted-foreground italic' : ''}`}>
+                  {msg.content}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {new Date(msg.createdAt).toLocaleTimeString()}
+                </p>
+              </div>
+            </div>
+          ))}
+
+          {/* Message input - only show for active threads */}
+          {['planning', 'generating', 'reviewing'].includes(thread.status) && (
+            <div className="flex gap-2 pt-2 border-t">
+              <Textarea
+                placeholder="Add guidance to refine the generation..."
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                className="min-h-[60px] resize-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    handleSendMessage()
+                  }
+                }}
+              />
+              <Button
+                size="sm"
+                onClick={handleSendMessage}
+                disabled={sendingMessage || !newMessage.trim()}
+                className="self-end"
+              >
+                {sendingMessage ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
+              </Button>
+            </div>
+          )}
+
+          {/* Disabled state message */}
+          {['complete', 'error', 'cancelled'].includes(thread.status) && (
+            <p className="text-xs text-muted-foreground pt-2 border-t">
+              Generation {thread.status}. Create a new request to generate another project.
+            </p>
+          )}
         </CardContent>
       </Card>
 
