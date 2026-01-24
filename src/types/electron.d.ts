@@ -11,6 +11,7 @@ declare global {
       deleteProject: (id: string) => Promise<void>
       getSettings: () => Promise<Settings>
       updateSettings: (updates: Partial<Settings>) => Promise<Settings>
+      selectDirectory: () => Promise<string | null>
     }
   }
 }

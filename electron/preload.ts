@@ -10,5 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteProject: (id: string) => ipcRenderer.invoke('db:projects:delete', id),
 
   getSettings: () => ipcRenderer.invoke('db:settings:getAll'),
-  updateSettings: (updates: Record<string, string | number>) => ipcRenderer.invoke('db:settings:update', updates)
+  updateSettings: (updates: Record<string, string | number>) => ipcRenderer.invoke('db:settings:update', updates),
+
+  selectDirectory: () => ipcRenderer.invoke('dialog:selectDirectory')
 })

@@ -31,6 +31,13 @@ export default function Settings() {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
 
+  const handleBrowseDirectory = async () => {
+    const directory = await window.electronAPI.selectDirectory()
+    if (directory) {
+      setFormData(prev => ({ ...prev, projectsDirectory: directory }))
+    }
+  }
+
   if (loading) {
     return (
       <div>
@@ -47,12 +54,21 @@ export default function Settings() {
       <form onSubmit={handleSubmit} className="space-y-8 max-w-2xl">
         <section>
           <h3 className="text-lg font-semibold mb-4">Project Directory</h3>
-          <Input
-            label="Projects Directory"
-            value={formData.projectsDirectory}
-            onChange={(e) => handleChange('projectsDirectory', e.target.value)}
-            placeholder="/path/to/projects"
-          />
+          <div className="flex gap-2">
+            <div className="flex-1">
+              <Input
+                label="Projects Directory"
+                value={formData.projectsDirectory}
+                onChange={(e) => handleChange('projectsDirectory', e.target.value)}
+                placeholder="/path/to/projects"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button type="button" onClick={handleBrowseDirectory}>
+                Browse
+              </Button>
+            </div>
+          </div>
         </section>
 
         <section>
