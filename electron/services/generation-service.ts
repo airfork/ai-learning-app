@@ -4,12 +4,13 @@ import * as threadsRepo from '../database/repositories/generation-threads'
 import * as tasksRepo from '../database/repositories/generation-tasks'
 import * as settingsRepo from '../database/repositories/settings'
 import * as projectsRepo from '../database/repositories/projects'
+import * as messagesRepo from '../database/repositories/generation-messages'
 import path from 'path'
 import fs from 'fs'
 import os from 'os'
 
 export interface GenerationEvent {
-  type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error' | 'cancelled'
+  type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error' | 'cancelled' | 'replanning' | 'plan_updated'
   threadId: string
   taskId?: string
   message?: string
@@ -545,6 +546,210 @@ Make it engaging and educational.`
       threadId,
       message: 'Generation was cancelled by user'
     } as GenerationEvent)
+  }
+
+  async handleUserGuidance(threadId: string) {
+    // Emit replanning event
+    this.emit('event', { type: 'replanning', threadId } as GenerationEvent)
+
+    // Cancel current work
+    const proc = this.activeProcesses.get(threadId)
+    if (proc) {
+      proc.kill('SIGTERM')
+      this.activeProcesses.delete(threadId)
+    }
+
+    // Mark running/pending tasks as cancelled
+    const tasks = tasksRepo.getTasksByThreadId(threadId)
+    for (const task of tasks) {
+      if (task.status === 'running' || task.status === 'pending') {
+        tasksRepo.updateTaskStatus(task.id, 'cancelled')
+      }
+    }
+
+    // Get thread and project info
+    const thread = threadsRepo.getThreadById(threadId)
+    if (!thread) return
+
+    // Update status to planning
+    threadsRepo.updateThreadStatus(threadId, 'planning')
+
+    // Get project path
+    let projectPath: string
+    if (thread.projectId) {
+      const project = projectsRepo.getProjectById(thread.projectId)
+      if (project) {
+        projectPath = project.path
+      } else {
+        return // Can't re-plan without project
+      }
+    } else {
+      return // Can't re-plan without project
+    }
+
+    // Re-run planner with all context
+    await this.runPlannerWithGuidance(threadId, projectPath)
+  }
+
+  private async runPlannerWithGuidance(threadId: string, projectPath: string) {
+    const thread = threadsRepo.getThreadById(threadId)
+    if (!thread) return
+
+    // Get all user messages for context
+    const messages = messagesRepo.getUserMessagesByThreadId(threadId)
+
+    // Build guidance context
+    const guidanceContext = messages.length > 0
+      ? `\n\nUser has provided the following feedback/guidance:\n${messages.map((m, i) => `${i + 1}. ${m.content}`).join('\n')}`
+      : ''
+
+    // Check what files already exist
+    const existingFiles = this.getExistingFiles(projectPath)
+    const existingFilesContext = existingFiles.length > 0
+      ? `\n\nThe following files already exist in the project:\n${existingFiles.join('\n')}`
+      : ''
+
+    const plannerPrompt = `You are creating a learning project for a student.
+The student wants to learn from: "${thread.userPrompt}"
+${guidanceContext}
+${existingFilesContext}
+
+Create a detailed project plan that includes:
+1. Project structure and files to create
+2. Key concepts that will be taught
+3. Step-by-step implementation tasks
+
+IMPORTANT: Consider the user's feedback when creating the plan. If they've requested specific technologies, patterns, or changes, incorporate those.
+${existingFiles.length > 0 ? 'Some files already exist - you can reference them or create new ones as needed.' : ''}
+
+Output your plan as a JSON object with this structure:
+{
+  "name": "project name",
+  "description": "brief description",
+  "concepts": ["concept1", "concept2"],
+  "tasks": [
+    {
+      "type": "create_file",
+      "data": {
+        "path": "relative/path/to/file",
+        "description": "what this file does"
+      },
+      "dependencies": []
+    }
+  ]
+}
+
+Focus on creating a complete, runnable project that teaches the requested concepts.
+Keep it simple but educational. Include a README.md and any necessary configuration files.`
+
+    try {
+      const output = await this.spawnClaude(threadId, plannerPrompt, projectPath)
+
+      // Parse the plan from output
+      const plan = this.extractJsonFromOutput(output) as {
+        name?: string
+        description?: string
+        concepts?: string[]
+        tasks?: Array<{
+          type: string
+          data?: Record<string, unknown>
+          dependencies?: number[]
+        }>
+      } | null
+
+      if (!plan || !plan.tasks || !Array.isArray(plan.tasks)) {
+        throw new Error('Failed to parse plan from Claude output')
+      }
+
+      // Store the plan
+      threadsRepo.updateThreadPlan(threadId, JSON.stringify(plan, null, 2))
+
+      // Create new tasks - first pass: create all tasks
+      const taskIdMap = new Map<number, string>()
+
+      for (let i = 0; i < plan.tasks.length; i++) {
+        const taskDef = plan.tasks[i]
+
+        const task = tasksRepo.createTask({
+          threadId,
+          taskType: taskDef.type,
+          taskData: taskDef.data || {},
+          dependencies: []
+        })
+
+        taskIdMap.set(i, task.id)
+      }
+
+      // Second pass: update dependencies
+      for (let i = 0; i < plan.tasks.length; i++) {
+        const taskDef = plan.tasks[i]
+        if (taskDef.dependencies && taskDef.dependencies.length > 0) {
+          const dependencies = taskDef.dependencies
+            .map((depIndex: number) => taskIdMap.get(depIndex))
+            .filter((id): id is string => id !== undefined)
+
+          if (dependencies.length > 0) {
+            tasksRepo.updateTaskDependencies(taskIdMap.get(i)!, dependencies)
+          }
+        }
+      }
+
+      // Check if cancelled during planning
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status === 'cancelled') {
+        const tasks = tasksRepo.getTasksByThreadId(threadId)
+        for (const task of tasks) {
+          if (task.status === 'pending') {
+            tasksRepo.updateTaskStatus(task.id, 'cancelled')
+          }
+        }
+        return
+      }
+
+      // Emit plan updated event
+      this.emit('event', { type: 'plan_updated', threadId } as GenerationEvent)
+
+      // Update status and continue
+      threadsRepo.updateThreadStatus(threadId, 'generating')
+      this.processNextTask(threadId, projectPath)
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+      const currentThread = threadsRepo.getThreadById(threadId)
+      if (currentThread?.status !== 'cancelled') {
+        threadsRepo.updateThreadStatus(threadId, 'error')
+        this.emit('event', {
+          type: 'error',
+          threadId,
+          message: errorMessage
+        } as GenerationEvent)
+      }
+    }
+  }
+
+  private getExistingFiles(projectPath: string): string[] {
+    const files: string[] = []
+
+    const walk = (dir: string, prefix: string = '') => {
+      try {
+        const entries = fs.readdirSync(dir, { withFileTypes: true })
+        for (const entry of entries) {
+          if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+
+          const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name
+          if (entry.isDirectory()) {
+            walk(path.join(dir, entry.name), relativePath)
+          } else {
+            files.push(relativePath)
+          }
+        }
+      } catch {
+        // Ignore read errors
+      }
+    }
+
+    walk(projectPath)
+    return files
   }
 
   getActiveGenerations(): string[] {
