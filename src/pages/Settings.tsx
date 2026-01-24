@@ -24,7 +24,7 @@ export default function Settings() {
     projectsDirectory: '',
     maxParallelGenerators: 3,
     maxIterationsPerTask: 5,
-    qualityThreshold: 0.8,
+    qualityThreshold: 3.5,
     maxTasksPerProject: 50,
     embeddingStrategy: 'local' as 'local' | 'codex' | 'hybrid',
     refreshIntervalMinutes: 60
@@ -125,16 +125,22 @@ export default function Settings() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="qualityThreshold">Quality Threshold</Label>
+                <Label htmlFor="qualityThreshold">Quality Threshold (1-5)</Label>
                 <Input
                   id="qualityThreshold"
                   type="number"
-                  step={0.1}
+                  step={0.5}
                   value={formData.qualityThreshold}
-                  onChange={(e) => handleChange('qualityThreshold', parseFloat(e.target.value))}
-                  min={0}
-                  max={1}
+                  onChange={(e) => {
+                    const val = parseFloat(e.target.value)
+                    if (!isNaN(val)) {
+                      handleChange('qualityThreshold', Math.min(5, Math.max(1, val)))
+                    }
+                  }}
+                  min={1}
+                  max={5}
                 />
+                <p className="text-xs text-muted-foreground">Minimum quality score (1=lowest, 5=highest)</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="maxTasksPerProject">Max Tasks Per Project</Label>
