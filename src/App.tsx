@@ -1,8 +1,23 @@
+import { HashRouter, Routes, Route } from 'react-router-dom'
+import Layout from './components/Layout'
+import Dashboard from './pages/Dashboard'
+import Inbox from './pages/Inbox'
+import Projects from './pages/Projects'
+import Running from './pages/Running'
+import Settings from './pages/Settings'
+
 export default function App() {
   return (
-    <div className="min-h-screen p-8">
-      <h1 className="text-3xl font-bold text-white mb-4">AI Learning Platform</h1>
-      <p className="text-gray-400">Shell loaded successfully</p>
-    </div>
+    <HashRouter>
+      <Routes>
+        <Route path="/" element={<Layout />}>
+          <Route index element={<Dashboard />} />
+          <Route path="inbox" element={<Inbox />} />
+          <Route path="projects" element={<Projects />} />
+          <Route path="running" element={<Running />} />
+          <Route path="settings" element={<Settings />} />
+        </Route>
+      </Routes>
+    </HashRouter>
   )
 }
