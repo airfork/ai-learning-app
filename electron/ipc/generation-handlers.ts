@@ -1,0 +1,111 @@
+import { ipcMain, BrowserWindow } from 'electron'
+import * as threadsRepo from '../database/repositories/generation-threads'
+import * as tasksRepo from '../database/repositories/generation-tasks'
+import { generationService, GenerationEvent } from '../services/generation-service'
+
+export function registerGenerationHandlers() {
+  // Initialize generation service
+  generationService.initialize()
+
+  // Forward generation events to renderer
+  generationService.on('event', (event: GenerationEvent) => {
+    BrowserWindow.getAllWindows().forEach(win => {
+      win.webContents.send('generation:event', event)
+    })
+  })
+  // Thread handlers
+  ipcMain.handle('generation:threads:getAll', async () => {
+    return threadsRepo.getAllThreads()
+  })
+
+  ipcMain.handle('generation:threads:getById', async (_, id: string) => {
+    return threadsRepo.getThreadById(id)
+  })
+
+  ipcMain.handle('generation:threads:getActive', async () => {
+    return threadsRepo.getActiveThreads()
+  })
+
+  ipcMain.handle('generation:threads:getByStatus', async (_, status: threadsRepo.GenerationThread['status']) => {
+    return threadsRepo.getThreadsByStatus(status)
+  })
+
+  ipcMain.handle('generation:threads:create', async (_, userPrompt: string, projectId?: string) => {
+    return threadsRepo.createThread(userPrompt, projectId)
+  })
+
+  ipcMain.handle('generation:threads:updateStatus', async (_, id: string, status: threadsRepo.GenerationThread['status']) => {
+    return threadsRepo.updateThreadStatus(id, status)
+  })
+
+  ipcMain.handle('generation:threads:delete', async (_, id: string) => {
+    // Delete associated tasks first
+    tasksRepo.deleteTasksByThread(id)
+    threadsRepo.deleteThread(id)
+  })
+
+  // Task handlers
+  ipcMain.handle('generation:tasks:getByThread', async (_, threadId: string) => {
+    return tasksRepo.getTasksByThreadId(threadId)
+  })
+
+  ipcMain.handle('generation:tasks:getById', async (_, id: string) => {
+    return tasksRepo.getTaskById(id)
+  })
+
+  ipcMain.handle('generation:tasks:getNext', async (_, threadId: string) => {
+    return tasksRepo.getNextExecutableTask(threadId)
+  })
+
+  ipcMain.handle('generation:tasks:getRunning', async () => {
+    return tasksRepo.getRunningTasks()
+  })
+
+  ipcMain.handle('generation:tasks:create', async (_, data: {
+    threadId: string
+    taskType: string
+    taskData: Record<string, unknown>
+    dependencies?: string[]
+  }) => {
+    return tasksRepo.createTask(data)
+  })
+
+  ipcMain.handle('generation:tasks:updateStatus', async (_, id: string, status: tasksRepo.GenerationTask['status']) => {
+    return tasksRepo.updateTaskStatus(id, status)
+  })
+
+  ipcMain.handle('generation:tasks:complete', async (_, id: string, result: Record<string, unknown>) => {
+    return tasksRepo.updateTaskResult(id, result)
+  })
+
+  ipcMain.handle('generation:tasks:fail', async (_, id: string, error: string) => {
+    return tasksRepo.updateTaskError(id, error)
+  })
+
+  ipcMain.handle('generation:tasks:retry', async (_, id: string) => {
+    return tasksRepo.resetTaskForRetry(id)
+  })
+
+  ipcMain.handle('generation:tasks:areAllComplete', async (_, threadId: string) => {
+    return tasksRepo.areAllTasksComplete(threadId)
+  })
+
+  // Generation control handlers
+  ipcMain.handle('generation:start', async (_, threadId: string) => {
+    try {
+      await generationService.startGeneration(threadId)
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  })
+
+  ipcMain.handle('generation:cancel', async (_, threadId: string) => {
+    generationService.cancelGeneration(threadId)
+    return { success: true }
+  })
+
+  ipcMain.handle('generation:getActive', async () => {
+    return generationService.getActiveGenerations()
+  })
+}

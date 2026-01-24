@@ -28,6 +28,33 @@ export interface ProcessStartResult {
   status: string
 }
 
+export interface GenerationThread {
+  id: string
+  projectId: string | null
+  userPrompt: string
+  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error'
+  plan: string | null
+  currentTaskId: string | null
+  iterationCount: number
+  qualityScore: number | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GenerationTask {
+  id: string
+  threadId: string
+  taskType: string
+  taskData: Record<string, unknown>
+  dependencies: string[]
+  status: 'pending' | 'running' | 'complete' | 'failed'
+  result: Record<string, unknown> | null
+  error: string | null
+  iteration: number
+  createdAt: string
+  updatedAt: string
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -67,6 +94,44 @@ declare global {
       onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => () => void
       onProcessExit: (callback: (data: { id: string; code: number | null; signal: string | null }) => void) => () => void
       onProcessError: (callback: (data: { id: string; error: string }) => void) => () => void
+
+      // Generation threads
+      getGenerationThreads: () => Promise<GenerationThread[]>
+      getGenerationThread: (id: string) => Promise<GenerationThread | null>
+      getActiveGenerationThreads: () => Promise<GenerationThread[]>
+      createGenerationThread: (userPrompt: string, projectId?: string) => Promise<GenerationThread>
+      updateGenerationThreadStatus: (id: string, status: GenerationThread['status']) => Promise<GenerationThread | null>
+      deleteGenerationThread: (id: string) => Promise<void>
+
+      // Generation tasks
+      getGenerationTasks: (threadId: string) => Promise<GenerationTask[]>
+      getGenerationTask: (id: string) => Promise<GenerationTask | null>
+      getNextGenerationTask: (threadId: string) => Promise<GenerationTask | null>
+      getRunningGenerationTasks: () => Promise<GenerationTask[]>
+      createGenerationTask: (data: {
+        threadId: string
+        taskType: string
+        taskData: Record<string, unknown>
+        dependencies?: string[]
+      }) => Promise<GenerationTask>
+      completeGenerationTask: (id: string, result: Record<string, unknown>) => Promise<GenerationTask | null>
+      failGenerationTask: (id: string, error: string) => Promise<GenerationTask | null>
+      retryGenerationTask: (id: string) => Promise<GenerationTask | null>
+      areAllTasksComplete: (threadId: string) => Promise<boolean>
+
+      // Generation control
+      startGeneration: (threadId: string) => Promise<{ success: boolean; error?: string }>
+      cancelGeneration: (threadId: string) => Promise<{ success: boolean }>
+      getActiveGenerations: () => Promise<string[]>
+
+      // Generation event listener
+      onGenerationEvent: (callback: (event: {
+        type: string
+        threadId: string
+        taskId?: string
+        message?: string
+        data?: Record<string, unknown>
+      }) => void) => () => void
     }
   }
 }

@@ -1,0 +1,366 @@
+import { spawn, ChildProcess } from 'child_process'
+import { EventEmitter } from 'events'
+import * as threadsRepo from '../database/repositories/generation-threads'
+import * as tasksRepo from '../database/repositories/generation-tasks'
+import * as settingsRepo from '../database/repositories/settings'
+import * as projectsRepo from '../database/repositories/projects'
+import path from 'path'
+import fs from 'fs'
+import os from 'os'
+
+export interface GenerationEvent {
+  type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error'
+  threadId: string
+  taskId?: string
+  message?: string
+  data?: Record<string, unknown>
+}
+
+class GenerationService extends EventEmitter {
+  private activeProcesses: Map<string, ChildProcess> = new Map()
+  private workerCount = 0
+  private maxWorkers = 2
+
+  async initialize() {
+    const settings = settingsRepo.getAllSettings()
+    this.maxWorkers = settings.maxParallelGenerators || 2
+  }
+
+  async startGeneration(threadId: string) {
+    const thread = threadsRepo.getThreadById(threadId)
+    if (!thread) {
+      throw new Error(`Thread ${threadId} not found`)
+    }
+
+    // Update status to planning
+    threadsRepo.updateThreadStatus(threadId, 'planning')
+    this.emit('event', { type: 'planning', threadId } as GenerationEvent)
+
+    // Create project directory
+    const settings = settingsRepo.getAllSettings()
+    const projectsDir = settings.projectsDirectory || path.join(os.homedir(), 'AILearningProjects')
+    const projectName = this.generateProjectName(thread.userPrompt)
+    const projectPath = path.join(projectsDir, projectName)
+
+    // Ensure directory exists
+    if (!fs.existsSync(projectPath)) {
+      fs.mkdirSync(projectPath, { recursive: true })
+    }
+
+    // Create project in database
+    const project = projectsRepo.createProject({
+      path: projectPath,
+      name: projectName
+    })
+
+    // Link thread to project
+    threadsRepo.updateThreadProjectId(threadId, project.id)
+
+    // Start the planning phase
+    await this.runPlanner(threadId, thread.userPrompt, projectPath)
+  }
+
+  private generateProjectName(prompt: string): string {
+    // Extract key words from prompt to create a project name
+    const words = prompt
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .split(/\s+/)
+      .filter(w => w.length > 3)
+      .slice(0, 3)
+
+    const timestamp = Date.now().toString(36)
+    return `${words.join('-')}-${timestamp}`
+  }
+
+  private async runPlanner(threadId: string, userPrompt: string, projectPath: string) {
+    const plannerPrompt = `You are creating a learning project for a student.
+The student wants to learn from: "${userPrompt}"
+
+Create a detailed project plan that includes:
+1. Project structure and files to create
+2. Key concepts that will be taught
+3. Step-by-step implementation tasks
+
+Output your plan as a JSON object with this structure:
+{
+  "name": "project name",
+  "description": "brief description",
+  "concepts": ["concept1", "concept2"],
+  "tasks": [
+    {
+      "type": "create_file",
+      "data": {
+        "path": "relative/path/to/file",
+        "description": "what this file does"
+      },
+      "dependencies": []
+    }
+  ]
+}
+
+Focus on creating a complete, runnable project that teaches the requested concepts.
+Keep it simple but educational. Include a README.md and any necessary configuration files.`
+
+    try {
+      const output = await this.spawnClaude(threadId, plannerPrompt, projectPath)
+
+      // Parse the plan from output
+      const plan = this.extractJsonFromOutput(output) as {
+        name?: string
+        description?: string
+        concepts?: string[]
+        tasks?: Array<{
+          type: string
+          data?: Record<string, unknown>
+          dependencies?: number[]
+        }>
+      } | null
+
+      if (!plan || !plan.tasks || !Array.isArray(plan.tasks)) {
+        throw new Error('Failed to parse plan from Claude output')
+      }
+
+      // Store the plan
+      threadsRepo.updateThreadPlan(threadId, JSON.stringify(plan, null, 2))
+
+      // Create tasks in database
+      const taskIdMap = new Map<number, string>()
+
+      for (let i = 0; i < plan.tasks.length; i++) {
+        const taskDef = plan.tasks[i]
+        const dependencies = (taskDef.dependencies || [])
+          .map((depIndex: number) => taskIdMap.get(depIndex))
+          .filter((id): id is string => id !== undefined)
+
+        const task = tasksRepo.createTask({
+          threadId,
+          taskType: taskDef.type,
+          taskData: taskDef.data || {},
+          dependencies
+        })
+
+        taskIdMap.set(i, task.id)
+      }
+
+      // Update thread status and start generation
+      threadsRepo.updateThreadStatus(threadId, 'generating')
+
+      // Start processing tasks
+      this.processNextTask(threadId, projectPath)
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+      threadsRepo.updateThreadStatus(threadId, 'error')
+      this.emit('event', {
+        type: 'error',
+        threadId,
+        message: errorMessage
+      } as GenerationEvent)
+    }
+  }
+
+  private async processNextTask(threadId: string, projectPath: string) {
+    const settings = settingsRepo.getAllSettings()
+    const maxIterations = settings.maxIterationsPerTask || 3
+
+    while (true) {
+      const nextTask = tasksRepo.getNextExecutableTask(threadId)
+
+      if (!nextTask) {
+        // Check if all tasks are complete
+        if (tasksRepo.areAllTasksComplete(threadId)) {
+          await this.finalizeProject(threadId, projectPath)
+        } else if (tasksRepo.hasFailedTasks(threadId)) {
+          threadsRepo.updateThreadStatus(threadId, 'error')
+        }
+        break
+      }
+
+      // Check iteration limit
+      if (nextTask.iteration >= maxIterations) {
+        tasksRepo.updateTaskError(nextTask.id, `Exceeded max iterations (${maxIterations})`)
+        continue
+      }
+
+      // Mark task as running
+      tasksRepo.updateTaskStatus(nextTask.id, 'running')
+      threadsRepo.updateThreadCurrentTask(threadId, nextTask.id)
+
+      this.emit('event', {
+        type: 'task_start',
+        threadId,
+        taskId: nextTask.id
+      } as GenerationEvent)
+
+      try {
+        await this.executeTask(threadId, nextTask, projectPath)
+
+        tasksRepo.updateTaskResult(nextTask.id, { completed: true })
+
+        this.emit('event', {
+          type: 'task_complete',
+          threadId,
+          taskId: nextTask.id
+        } as GenerationEvent)
+
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+        tasksRepo.updateTaskError(nextTask.id, errorMessage)
+
+        this.emit('event', {
+          type: 'task_failed',
+          threadId,
+          taskId: nextTask.id,
+          message: errorMessage
+        } as GenerationEvent)
+      }
+    }
+  }
+
+  private async executeTask(
+    threadId: string,
+    task: tasksRepo.GenerationTask,
+    projectPath: string
+  ) {
+    const taskPrompt = this.buildTaskPrompt(task)
+    await this.spawnClaude(threadId, taskPrompt, projectPath)
+  }
+
+  private buildTaskPrompt(task: tasksRepo.GenerationTask): string {
+    switch (task.taskType) {
+      case 'create_file':
+        return `Create the file at path "${task.taskData.path}" with the following purpose: ${task.taskData.description}
+
+Write production-quality code with:
+- Clear comments explaining key concepts
+- Proper error handling
+- Good coding practices
+
+This is for a learning project, so include educational comments explaining what the code does.`
+
+      case 'create_readme':
+        return `Create a comprehensive README.md that includes:
+- Project title and description
+- Setup instructions
+- How to run the project
+- Key concepts covered
+- Learning objectives`
+
+      case 'create_lesson':
+        return `Create a LESSON.md file that teaches the concepts in this project:
+- Start with an introduction to what will be learned
+- Explain each key concept with examples from the code
+- Include exercises for the learner
+- End with a summary and next steps`
+
+      default:
+        return `Execute this task: ${task.taskType}
+Data: ${JSON.stringify(task.taskData, null, 2)}`
+    }
+  }
+
+  private async finalizeProject(threadId: string, projectPath: string) {
+    const thread = threadsRepo.getThreadById(threadId)
+    if (!thread || !thread.projectId) return
+
+    // Generate lesson file
+    const lessonPrompt = `Based on this project, create a LESSON.md file that teaches the key concepts.
+The lesson should:
+1. Introduce what the student will learn
+2. Walk through the code file by file
+3. Explain the key patterns and concepts
+4. Include exercises and challenges
+5. Provide a summary
+
+Make it engaging and educational.`
+
+    try {
+      await this.spawnClaude(threadId, lessonPrompt, projectPath)
+
+      // Update project with lesson file path
+      const lessonPath = path.join(projectPath, 'LESSON.md')
+      if (fs.existsSync(lessonPath)) {
+        projectsRepo.updateProject(thread.projectId, {
+          lessonFile: lessonPath,
+          status: 'complete'
+        })
+      }
+
+      // Mark thread as complete
+      threadsRepo.updateThreadStatus(threadId, 'complete')
+
+      this.emit('event', { type: 'complete', threadId } as GenerationEvent)
+
+    } catch (error) {
+      threadsRepo.updateThreadStatus(threadId, 'error')
+    }
+  }
+
+  private spawnClaude(threadId: string, prompt: string, cwd: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      let output = ''
+      let errorOutput = ''
+
+      // Use claude CLI with print mode for non-interactive use
+      const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
+        cwd,
+        shell: true,
+        env: { ...process.env }
+      })
+
+      this.activeProcesses.set(threadId, proc)
+
+      proc.stdout?.on('data', (data: Buffer) => {
+        output += data.toString()
+      })
+
+      proc.stderr?.on('data', (data: Buffer) => {
+        errorOutput += data.toString()
+      })
+
+      proc.on('close', (code) => {
+        this.activeProcesses.delete(threadId)
+
+        if (code === 0) {
+          resolve(output)
+        } else {
+          reject(new Error(errorOutput || `Claude exited with code ${code}`))
+        }
+      })
+
+      proc.on('error', (err) => {
+        this.activeProcesses.delete(threadId)
+        reject(err)
+      })
+    })
+  }
+
+  private extractJsonFromOutput(output: string): Record<string, unknown> | null {
+    // Try to find JSON in the output
+    const jsonMatch = output.match(/\{[\s\S]*\}/)
+    if (!jsonMatch) return null
+
+    try {
+      return JSON.parse(jsonMatch[0])
+    } catch {
+      return null
+    }
+  }
+
+  cancelGeneration(threadId: string) {
+    const proc = this.activeProcesses.get(threadId)
+    if (proc) {
+      proc.kill('SIGTERM')
+      this.activeProcesses.delete(threadId)
+    }
+
+    threadsRepo.updateThreadStatus(threadId, 'error')
+  }
+
+  getActiveGenerations(): string[] {
+    return Array.from(this.activeProcesses.keys())
+  }
+}
+
+export const generationService = new GenerationService()

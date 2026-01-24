@@ -44,5 +44,56 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onProcessError: (callback: (data: { id: string; error: string }) => void) => {
     ipcRenderer.on('process:error', (_event: unknown, data: { id: string; error: string }) => callback(data))
     return () => ipcRenderer.removeAllListeners('process:error')
+  },
+
+  // Generation threads
+  getGenerationThreads: () => ipcRenderer.invoke('generation:threads:getAll'),
+  getGenerationThread: (id: string) => ipcRenderer.invoke('generation:threads:getById', id),
+  getActiveGenerationThreads: () => ipcRenderer.invoke('generation:threads:getActive'),
+  createGenerationThread: (userPrompt: string, projectId?: string) =>
+    ipcRenderer.invoke('generation:threads:create', userPrompt, projectId),
+  updateGenerationThreadStatus: (id: string, status: string) =>
+    ipcRenderer.invoke('generation:threads:updateStatus', id, status),
+  deleteGenerationThread: (id: string) => ipcRenderer.invoke('generation:threads:delete', id),
+
+  // Generation tasks
+  getGenerationTasks: (threadId: string) => ipcRenderer.invoke('generation:tasks:getByThread', threadId),
+  getGenerationTask: (id: string) => ipcRenderer.invoke('generation:tasks:getById', id),
+  getNextGenerationTask: (threadId: string) => ipcRenderer.invoke('generation:tasks:getNext', threadId),
+  getRunningGenerationTasks: () => ipcRenderer.invoke('generation:tasks:getRunning'),
+  createGenerationTask: (data: {
+    threadId: string
+    taskType: string
+    taskData: Record<string, unknown>
+    dependencies?: string[]
+  }) => ipcRenderer.invoke('generation:tasks:create', data),
+  completeGenerationTask: (id: string, result: Record<string, unknown>) =>
+    ipcRenderer.invoke('generation:tasks:complete', id, result),
+  failGenerationTask: (id: string, error: string) =>
+    ipcRenderer.invoke('generation:tasks:fail', id, error),
+  retryGenerationTask: (id: string) => ipcRenderer.invoke('generation:tasks:retry', id),
+  areAllTasksComplete: (threadId: string) => ipcRenderer.invoke('generation:tasks:areAllComplete', threadId),
+
+  // Generation control
+  startGeneration: (threadId: string) => ipcRenderer.invoke('generation:start', threadId),
+  cancelGeneration: (threadId: string) => ipcRenderer.invoke('generation:cancel', threadId),
+  getActiveGenerations: () => ipcRenderer.invoke('generation:getActive'),
+
+  // Generation event listener
+  onGenerationEvent: (callback: (event: {
+    type: string
+    threadId: string
+    taskId?: string
+    message?: string
+    data?: Record<string, unknown>
+  }) => void) => {
+    ipcRenderer.on('generation:event', (_e: unknown, event: {
+      type: string
+      threadId: string
+      taskId?: string
+      message?: string
+      data?: Record<string, unknown>
+    }) => callback(event))
+    return () => ipcRenderer.removeAllListeners('generation:event')
   }
 })
