@@ -21,6 +21,7 @@ export interface ProcessOutput {
 class ProcessManager extends EventEmitter {
   private processes: Map<string, ChildProcess> = new Map()
   private processInfo: Map<string, ProcessInfo> = new Map()
+  private pollIntervals: Map<string, NodeJS.Timeout> = new Map()
 
   spawn(projectId: string, command: string, cwd: string): ProcessInfo {
     const id = uuid()
@@ -91,6 +92,21 @@ class ProcessManager extends EventEmitter {
 
     this.processInfo.set(id, info)
 
+    // Start polling for process exit since we can't attach to stdout/stderr
+    const pollInterval = setInterval(() => {
+      if (!this.checkPidAlive(pid)) {
+        clearInterval(pollInterval)
+        this.pollIntervals.delete(id)
+        const currentInfo = this.processInfo.get(id)
+        if (currentInfo && currentInfo.status === 'running') {
+          currentInfo.status = 'stopped'
+          this.emit('exit', { id, code: null, signal: null })
+        }
+      }
+    }, 2000)
+
+    this.pollIntervals.set(id, pollInterval)
+
     return info
   }
 
@@ -122,6 +138,14 @@ class ProcessManager extends EventEmitter {
     }
 
     info.status = 'stopped'
+
+    // Clean up poll interval if exists
+    const pollInterval = this.pollIntervals.get(id)
+    if (pollInterval) {
+      clearInterval(pollInterval)
+      this.pollIntervals.delete(id)
+    }
+
     return true
   }
 
