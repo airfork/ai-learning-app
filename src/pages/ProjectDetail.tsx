@@ -1,15 +1,16 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
 import type { Project } from '../types/database'
-import type { ProcessRecord } from '../types/electron'
+import type { ProcessRecord, ChatMessage } from '../types/electron'
 import FileTree from '../components/FileTree'
 import LessonViewer from '../components/LessonViewer'
+import ChatInterface from '../components/ChatInterface'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, Play, Square, BookOpen, Code, Loader2 } from 'lucide-react'
+import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle } from 'lucide-react'
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -20,6 +21,8 @@ export default function ProjectDetail() {
   const [fileContent, setFileContent] = useState<string>('')
   const [runningProcess, setRunningProcess] = useState<ProcessRecord | null>(null)
   const [processLoading, setProcessLoading] = useState(false)
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [chatLoading, setChatLoading] = useState(false)
 
   const checkRunningProcess = useCallback(async () => {
     if (!id) return
@@ -44,6 +47,20 @@ export default function ProjectDetail() {
     })
     return cleanup
   }, [checkRunningProcess])
+
+  // Load chat history
+  useEffect(() => {
+    async function loadChatHistory() {
+      if (!id) return
+      try {
+        const history = await window.electronAPI.getChatHistory(id)
+        setChatMessages(history.messages)
+      } catch (error) {
+        console.error('Failed to load chat history:', error)
+      }
+    }
+    loadChatHistory()
+  }, [id])
 
   async function loadProject() {
     if (!id) return
@@ -101,6 +118,39 @@ export default function ProjectDetail() {
       console.error('Failed to stop process:', error)
     } finally {
       setProcessLoading(false)
+    }
+  }
+
+  async function handleSendChatMessage(message: string) {
+    if (!project) return
+
+    // Add user message to UI immediately
+    const userMessage: ChatMessage = {
+      id: `temp-${Date.now()}`,
+      role: 'user',
+      content: message,
+      timestamp: new Date().toISOString()
+    }
+    setChatMessages(prev => [...prev, userMessage])
+    setChatLoading(true)
+
+    try {
+      // Send to backend (this will save both user and assistant messages)
+      await window.electronAPI.sendChatMessage(
+        project.id,
+        project.path,
+        message
+      )
+
+      // Refresh chat history to get the actual saved messages
+      const history = await window.electronAPI.getChatHistory(project.id)
+      setChatMessages(history.messages)
+    } catch (error) {
+      console.error('Failed to send message:', error)
+      // Remove the temporary user message on error
+      setChatMessages(prev => prev.filter(m => m.id !== userMessage.id))
+    } finally {
+      setChatLoading(false)
     }
   }
 
@@ -205,6 +255,10 @@ export default function ProjectDetail() {
                   <Code className="size-4" />
                   Code
                 </TabsTrigger>
+                <TabsTrigger value="chat" className="gap-2">
+                  <MessageCircle className="size-4" />
+                  Chat
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -236,6 +290,15 @@ export default function ProjectDetail() {
                   Select a file from the tree to view its contents
                 </div>
               )}
+            </TabsContent>
+
+            <TabsContent value="chat" className="flex-1 overflow-hidden m-0 p-4">
+              <ChatInterface
+                messages={chatMessages}
+                onSendMessage={handleSendChatMessage}
+                isLoading={chatLoading}
+                placeholder="Ask about this project's code, concepts, or how things work..."
+              />
             </TabsContent>
           </Tabs>
         </div>

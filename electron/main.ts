@@ -8,6 +8,7 @@ import { registerScannerHandlers } from './ipc/scanner-handlers'
 import { registerFilesystemHandlers } from './ipc/filesystem-handlers'
 import { registerProcessHandlers, cleanupStaleProcesses } from './ipc/process-handlers'
 import { registerGenerationHandlers } from './ipc/generation-handlers'
+import { registerChatHandlers } from './ipc/chat-handlers'
 
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged
 
@@ -45,6 +46,7 @@ app.whenReady().then(() => {
   registerFilesystemHandlers()
   registerProcessHandlers()
   registerGenerationHandlers()
+  registerChatHandlers()
   createWindow()
 
   app.on('activate', () => {

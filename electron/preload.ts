@@ -95,5 +95,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       data?: Record<string, unknown>
     }) => callback(event))
     return () => ipcRenderer.removeAllListeners('generation:event')
-  }
+  },
+
+  // Chat
+  getChatHistory: (projectId: string) => ipcRenderer.invoke('chat:getHistory', projectId),
+  sendChatMessage: (projectId: string, projectPath: string, message: string) =>
+    ipcRenderer.invoke('chat:sendMessage', projectId, projectPath, message),
+  clearChatHistory: (projectId: string) => ipcRenderer.invoke('chat:clearHistory', projectId)
 })

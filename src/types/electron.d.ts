@@ -55,6 +55,20 @@ export interface GenerationTask {
   updatedAt: string
 }
 
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: string
+}
+
+export interface ChatHistory {
+  projectId: string
+  messages: ChatMessage[]
+  createdAt: string
+  updatedAt: string
+}
+
 declare global {
   interface Window {
     electronAPI: {
@@ -132,6 +146,11 @@ declare global {
         message?: string
         data?: Record<string, unknown>
       }) => void) => () => void
+
+      // Chat
+      getChatHistory: (projectId: string) => Promise<ChatHistory>
+      sendChatMessage: (projectId: string, projectPath: string, message: string) => Promise<ChatMessage>
+      clearChatHistory: (projectId: string) => Promise<{ success: boolean }>
     }
   }
 }
