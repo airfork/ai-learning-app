@@ -305,7 +305,7 @@ Make it engaging and educational.`
       // Use claude CLI with print mode for non-interactive use
       const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
         cwd,
-        shell: true,
+        shell: false,
         env: { ...process.env }
       })
 

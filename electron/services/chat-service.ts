@@ -135,7 +135,7 @@ Provide a helpful, educational response. When referencing code, use markdown cod
 
       const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
         cwd,
-        shell: true,
+        shell: false,
         env: { ...process.env }
       })
 
