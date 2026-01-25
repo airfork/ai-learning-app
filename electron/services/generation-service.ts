@@ -9,6 +9,16 @@ import path from 'path'
 import fs from 'fs'
 import os from 'os'
 
+// Debug logging - enabled in development
+const DEBUG = process.env.NODE_ENV !== 'production'
+function debug(context: string, message: string, data?: Record<string, unknown>) {
+  if (DEBUG) {
+    const timestamp = new Date().toISOString().split('T')[1].slice(0, 12)
+    const dataStr = data ? ` ${JSON.stringify(data)}` : ''
+    console.log(`[${timestamp}] [generation-service] [${context}] ${message}${dataStr}`)
+  }
+}
+
 export interface GenerationEvent {
   type: 'planning' | 'task_start' | 'task_complete' | 'task_failed' | 'complete' | 'error' | 'cancelled' | 'replanning' | 'plan_updated'
   threadId: string
@@ -28,8 +38,10 @@ class GenerationService extends EventEmitter {
   }
 
   async startGeneration(threadId: string) {
+    debug('startGeneration', 'Starting generation', { threadId })
     const thread = threadsRepo.getThreadById(threadId)
     if (!thread) {
+      debug('startGeneration', 'Thread not found', { threadId })
       throw new Error(`Thread ${threadId} not found`)
     }
 
@@ -41,9 +53,11 @@ class GenerationService extends EventEmitter {
 
     // Check if thread already has a project
     if (thread.projectId) {
+      debug('startGeneration', 'Thread has existing projectId', { projectId: thread.projectId })
       const existingProject = projectsRepo.getProjectById(thread.projectId)
       if (existingProject) {
         projectPath = existingProject.path
+        debug('startGeneration', 'Using existing project', { projectPath })
 
         // Reset project status for regeneration
         projectsRepo.updateProject(existingProject.id, { status: 'generating' })
@@ -52,28 +66,37 @@ class GenerationService extends EventEmitter {
         tasksRepo.deleteTasksByThreadId(threadId)
       } else {
         // Project was deleted, create new one
+        debug('startGeneration', 'Project was deleted, creating new one')
         projectPath = this.createNewProject(threadId, thread.userPrompt)
       }
     } else {
       // No existing project, create new one
+      debug('startGeneration', 'No existing project, creating new one')
       projectPath = this.createNewProject(threadId, thread.userPrompt)
     }
 
     // Start the planning phase
+    debug('startGeneration', 'Starting planner', { projectPath })
     await this.runPlanner(threadId, thread.userPrompt, projectPath)
   }
 
   private createNewProject(threadId: string, userPrompt: string): string {
+    debug('createNewProject', 'Creating new project', { threadId })
     const settings = settingsRepo.getAllSettings()
     const projectsDir = settings.projectsDirectory || path.join(os.homedir(), 'AILearningProjects')
     const projectName = this.generateProjectName(userPrompt)
     const projectPath = path.join(projectsDir, projectName)
+    debug('createNewProject', 'Project path determined', { projectsDir, projectName, projectPath })
 
     try {
       if (!fs.existsSync(projectPath)) {
         fs.mkdirSync(projectPath, { recursive: true })
+        debug('createNewProject', 'Created directory')
+      } else {
+        debug('createNewProject', 'Directory already exists')
       }
     } catch (error) {
+      debug('createNewProject', 'Failed to create directory', { error: error instanceof Error ? error.message : 'Unknown' })
       throw new Error(`Failed to create directory ${projectPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
 
@@ -81,9 +104,11 @@ class GenerationService extends EventEmitter {
       path: projectPath,
       name: projectName
     })
+    debug('createNewProject', 'Project created in database', { projectId: project.id })
 
     // Link thread to project
     threadsRepo.updateThreadProjectId(threadId, project.id)
+    debug('createNewProject', 'Thread linked to project')
 
     return projectPath
   }
@@ -472,11 +497,14 @@ Make it engaging and educational.`
   }
 
   private spawnClaude(threadId: string, prompt: string, cwd: string): Promise<string> {
+    debug('spawnClaude', 'Starting', { threadId, cwd, promptLength: prompt.length })
+
     return new Promise((resolve, reject) => {
       let output = ''
       let errorOutput = ''
 
       // Use claude CLI with print mode for non-interactive use
+      debug('spawnClaude', 'Spawning claude process')
       const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
         cwd,
         shell: false,
@@ -484,6 +512,7 @@ Make it engaging and educational.`
       })
 
       this.activeProcesses.set(threadId, proc)
+      debug('spawnClaude', 'Process spawned', { pid: proc.pid })
 
       proc.stdout?.on('data', (data: Buffer) => {
         output += data.toString()
@@ -491,19 +520,23 @@ Make it engaging and educational.`
 
       proc.stderr?.on('data', (data: Buffer) => {
         errorOutput += data.toString()
+        debug('spawnClaude', 'stderr data', { data: data.toString().slice(0, 200) })
       })
 
       proc.on('close', (code) => {
+        debug('spawnClaude', 'Process closed', { code, outputLength: output.length, errorLength: errorOutput.length })
         this.activeProcesses.delete(threadId)
 
         if (code === 0) {
           resolve(output)
         } else {
+          debug('spawnClaude', 'Process failed', { code, errorOutput: errorOutput.slice(0, 500) })
           reject(new Error(errorOutput || `Claude exited with code ${code}`))
         }
       })
 
       proc.on('error', (err) => {
+        debug('spawnClaude', 'Process error', { error: err.message })
         this.activeProcesses.delete(threadId)
         reject(err)
       })
@@ -549,18 +582,24 @@ Make it engaging and educational.`
   }
 
   async handleUserGuidance(threadId: string) {
+    debug('handleUserGuidance', 'Received user guidance', { threadId })
+
     // Emit replanning event
     this.emit('event', { type: 'replanning', threadId } as GenerationEvent)
 
     // Cancel current work
     const proc = this.activeProcesses.get(threadId)
     if (proc) {
+      debug('handleUserGuidance', 'Killing active process')
       proc.kill('SIGTERM')
       this.activeProcesses.delete(threadId)
+    } else {
+      debug('handleUserGuidance', 'No active process to kill')
     }
 
     // Mark running/pending tasks as cancelled
     const tasks = tasksRepo.getTasksByThreadId(threadId)
+    debug('handleUserGuidance', 'Cancelling tasks', { taskCount: tasks.length })
     for (const task of tasks) {
       if (task.status === 'running' || task.status === 'pending') {
         tasksRepo.updateTaskStatus(task.id, 'cancelled')
@@ -569,7 +608,15 @@ Make it engaging and educational.`
 
     // Get thread and project info
     const thread = threadsRepo.getThreadById(threadId)
-    if (!thread) return
+    if (!thread) {
+      debug('handleUserGuidance', 'Thread not found, returning early')
+      return
+    }
+
+    debug('handleUserGuidance', 'Thread state', {
+      projectId: thread.projectId,
+      status: thread.status
+    })
 
     // Update status to planning
     threadsRepo.updateThreadStatus(threadId, 'planning')
@@ -580,26 +627,37 @@ Make it engaging and educational.`
       const project = projectsRepo.getProjectById(thread.projectId)
       if (project) {
         projectPath = project.path
+        debug('handleUserGuidance', 'Using existing project', { projectPath })
       } else {
         // Project was deleted, create new one
+        debug('handleUserGuidance', 'Project was deleted, creating new one')
         projectPath = this.createNewProject(threadId, thread.userPrompt)
       }
     } else {
       // No project yet (user sent guidance during initial planning)
       // Create the project now so we can re-plan with their feedback
+      debug('handleUserGuidance', 'No project yet, creating one')
       projectPath = this.createNewProject(threadId, thread.userPrompt)
     }
 
     // Re-run planner with all context
+    debug('handleUserGuidance', 'Starting runPlannerWithGuidance', { projectPath })
     await this.runPlannerWithGuidance(threadId, projectPath)
+    debug('handleUserGuidance', 'Completed')
   }
 
   private async runPlannerWithGuidance(threadId: string, projectPath: string) {
+    debug('runPlannerWithGuidance', 'Starting', { threadId, projectPath })
+
     const thread = threadsRepo.getThreadById(threadId)
-    if (!thread) return
+    if (!thread) {
+      debug('runPlannerWithGuidance', 'Thread not found, returning')
+      return
+    }
 
     // Get all user messages for context
     const messages = messagesRepo.getUserMessagesByThreadId(threadId)
+    debug('runPlannerWithGuidance', 'Got user messages', { messageCount: messages.length })
 
     // Build guidance context
     const guidanceContext = messages.length > 0
@@ -646,7 +704,9 @@ Focus on creating a complete, runnable project that teaches the requested concep
 Keep it simple but educational. Include a README.md and any necessary configuration files.`
 
     try {
+      debug('runPlannerWithGuidance', 'Spawning Claude for planning')
       const output = await this.spawnClaude(threadId, plannerPrompt, projectPath)
+      debug('runPlannerWithGuidance', 'Claude returned', { outputLength: output.length })
 
       // Parse the plan from output
       const plan = this.extractJsonFromOutput(output) as {
@@ -661,8 +721,15 @@ Keep it simple but educational. Include a README.md and any necessary configurat
       } | null
 
       if (!plan || !plan.tasks || !Array.isArray(plan.tasks)) {
+        debug('runPlannerWithGuidance', 'Failed to parse plan', {
+          hasPlan: !!plan,
+          hasTasks: !!(plan?.tasks),
+          outputPreview: output.slice(0, 500)
+        })
         throw new Error('Failed to parse plan from Claude output')
       }
+
+      debug('runPlannerWithGuidance', 'Plan parsed successfully', { taskCount: plan.tasks.length })
 
       // Store the plan
       threadsRepo.updateThreadPlan(threadId, JSON.stringify(plan, null, 2))
@@ -718,14 +785,18 @@ Keep it simple but educational. Include a README.md and any necessary configurat
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+      debug('runPlannerWithGuidance', 'Error occurred', { errorMessage, error: String(error) })
       const currentThread = threadsRepo.getThreadById(threadId)
       if (currentThread?.status !== 'cancelled') {
+        debug('runPlannerWithGuidance', 'Setting thread status to error')
         threadsRepo.updateThreadStatus(threadId, 'error')
         this.emit('event', {
           type: 'error',
           threadId,
           message: errorMessage
         } as GenerationEvent)
+      } else {
+        debug('runPlannerWithGuidance', 'Thread was cancelled, not setting error status')
       }
     }
   }
