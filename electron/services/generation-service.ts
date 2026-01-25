@@ -229,15 +229,19 @@ Keep it simple but educational. Include a README.md and any necessary configurat
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error'
-      // Don't overwrite cancelled status - it takes precedence over error
+      debug('runPlanner', 'Error in planning', { errorMessage })
+      // Don't overwrite cancelled/planning status - re-planning may be in progress
       const currentThread = threadsRepo.getThreadById(threadId)
-      if (currentThread?.status !== 'cancelled') {
+      debug('runPlanner', 'Current thread status', { status: currentThread?.status })
+      if (currentThread?.status !== 'cancelled' && currentThread?.status !== 'planning') {
         threadsRepo.updateThreadStatus(threadId, 'error')
         this.emit('event', {
           type: 'error',
           threadId,
           message: errorMessage
         } as GenerationEvent)
+      } else {
+        debug('runPlanner', 'Skipping error status update - thread is cancelled or re-planning')
       }
     }
   }
@@ -511,8 +515,9 @@ Make it engaging and educational.`
         env: { ...process.env }
       })
 
+      const pid = proc.pid
       this.activeProcesses.set(threadId, proc)
-      debug('spawnClaude', 'Process spawned', { pid: proc.pid })
+      debug('spawnClaude', 'Process spawned', { pid })
 
       proc.stdout?.on('data', (data: Buffer) => {
         output += data.toString()
@@ -520,24 +525,33 @@ Make it engaging and educational.`
 
       proc.stderr?.on('data', (data: Buffer) => {
         errorOutput += data.toString()
-        debug('spawnClaude', 'stderr data', { data: data.toString().slice(0, 200) })
+        debug('spawnClaude', 'stderr data', { pid, data: data.toString().slice(0, 200) })
       })
 
       proc.on('close', (code) => {
-        debug('spawnClaude', 'Process closed', { code, outputLength: output.length, errorLength: errorOutput.length })
-        this.activeProcesses.delete(threadId)
+        debug('spawnClaude', 'Process closed', { pid, code, outputLength: output.length, errorLength: errorOutput.length })
+        // Only delete from map if this is still the active process for this thread
+        // (prevents old process from removing new process's entry)
+        if (this.activeProcesses.get(threadId) === proc) {
+          this.activeProcesses.delete(threadId)
+        } else {
+          debug('spawnClaude', 'Not removing from activeProcesses - different process is now active', { pid })
+        }
 
         if (code === 0) {
           resolve(output)
         } else {
-          debug('spawnClaude', 'Process failed', { code, errorOutput: errorOutput.slice(0, 500) })
+          debug('spawnClaude', 'Process failed', { pid, code, errorOutput: errorOutput.slice(0, 500) })
           reject(new Error(errorOutput || `Claude exited with code ${code}`))
         }
       })
 
       proc.on('error', (err) => {
-        debug('spawnClaude', 'Process error', { error: err.message })
-        this.activeProcesses.delete(threadId)
+        debug('spawnClaude', 'Process error', { pid, error: err.message })
+        // Only delete from map if this is still the active process
+        if (this.activeProcesses.get(threadId) === proc) {
+          this.activeProcesses.delete(threadId)
+        }
         reject(err)
       })
     })
@@ -639,6 +653,10 @@ Make it engaging and educational.`
       debug('handleUserGuidance', 'No project yet, creating one')
       projectPath = this.createNewProject(threadId, thread.userPrompt)
     }
+
+    // Small delay to ensure old process is fully terminated
+    debug('handleUserGuidance', 'Waiting for old process cleanup')
+    await new Promise(resolve => setTimeout(resolve, 100))
 
     // Re-run planner with all context
     debug('handleUserGuidance', 'Starting runPlannerWithGuidance', { projectPath })
