@@ -189,7 +189,7 @@ export function areAllTasksComplete(threadId: string): boolean {
   const db = getDatabase()
   const count = db.prepare(`
     SELECT COUNT(*) as count FROM generation_tasks
-    WHERE thread_id = ? AND status != 'complete'
+    WHERE thread_id = ? AND status NOT IN ('complete', 'cancelled')
   `).get(threadId) as { count: number }
   return count.count === 0
 }

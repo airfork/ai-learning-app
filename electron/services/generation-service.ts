@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from 'child_process'
+import { spawn, ChildProcess, execSync } from 'child_process'
 import { EventEmitter } from 'events'
 import * as threadsRepo from '../database/repositories/generation-threads'
 import * as tasksRepo from '../database/repositories/generation-tasks'
@@ -17,6 +17,34 @@ function debug(context: string, message: string, data?: Record<string, unknown>)
     const dataStr = data ? ` ${JSON.stringify(data)}` : ''
     console.log(`[${timestamp}] [generation-service] [${context}] ${message}${dataStr}`)
   }
+}
+
+function findClaudeBinary(): string {
+  // Try common locations first
+  const commonPaths = [
+    `${process.env.HOME}/.local/bin/claude`,
+    '/usr/local/bin/claude',
+    '/opt/homebrew/bin/claude',
+  ]
+
+  for (const p of commonPaths) {
+    if (fs.existsSync(p)) {
+      return p
+    }
+  }
+
+  // Fall back to `which` command to find in PATH
+  try {
+    const result = execSync('which claude', { encoding: 'utf-8' }).trim()
+    if (result) {
+      return result
+    }
+  } catch {
+    // which failed, claude not in PATH
+  }
+
+  // Default fallback (will fail with clear error if not found)
+  return 'claude'
 }
 
 export interface GenerationEvent {
@@ -39,6 +67,7 @@ class GenerationService extends EventEmitter {
 
   async startGeneration(threadId: string) {
     debug('startGeneration', 'Starting generation', { threadId })
+    console.log(`[generation-service] Starting generation for thread: ${threadId}`)
     const thread = threadsRepo.getThreadById(threadId)
     if (!thread) {
       debug('startGeneration', 'Thread not found', { threadId })
@@ -171,8 +200,11 @@ Keep it simple but educational. Include a README.md and any necessary configurat
       } | null
 
       if (!plan || !plan.tasks || !Array.isArray(plan.tasks)) {
+        console.error('[generation-service] Failed to parse plan from output:', output.slice(0, 500))
         throw new Error('Failed to parse plan from Claude output')
       }
+
+      console.log(`[generation-service] Plan parsed successfully with ${plan.tasks.length} tasks`)
 
       // Store the plan
       threadsRepo.updateThreadPlan(threadId, JSON.stringify(plan, null, 2))
@@ -502,22 +534,45 @@ Make it engaging and educational.`
 
   private spawnClaude(threadId: string, prompt: string, cwd: string): Promise<string> {
     debug('spawnClaude', 'Starting', { threadId, cwd, promptLength: prompt.length })
+    console.log(`[generation-service] Spawning claude for thread ${threadId}`)
 
     return new Promise((resolve, reject) => {
       let output = ''
       let errorOutput = ''
 
-      // Use claude CLI with print mode for non-interactive use
-      debug('spawnClaude', 'Spawning claude process')
-      const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
+      // Write prompt to temp file to avoid shell escaping issues
+      const tempPromptFile = path.join(os.tmpdir(), `claude-prompt-${threadId}-${Date.now()}.txt`)
+      try {
+        fs.writeFileSync(tempPromptFile, prompt, 'utf-8')
+        console.log(`[generation-service] Wrote prompt to temp file: ${tempPromptFile}`)
+      } catch (err) {
+        reject(new Error(`Failed to write prompt file: ${err}`))
+        return
+      }
+
+      // Use claude CLI with print mode, reading prompt from file via stdin
+      // Ensure PATH includes common locations for claude binary
+      const claudePath = findClaudeBinary()
+      debug('spawnClaude', 'Spawning claude process', { claudePath })
+
+      const proc = spawn(claudePath, ['--output-format', 'text'], {
         cwd,
         shell: false,
-        env: { ...process.env }
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          PATH: `${process.env.PATH}:${process.env.HOME}/.local/bin:/usr/local/bin`
+        }
       })
+
+      // Write prompt to stdin and close it
+      proc.stdin?.write(prompt)
+      proc.stdin?.end()
 
       const pid = proc.pid
       this.activeProcesses.set(threadId, proc)
       debug('spawnClaude', 'Process spawned', { pid })
+      console.log(`[generation-service] Claude process spawned with PID: ${pid}`)
 
       proc.stdout?.on('data', (data: Buffer) => {
         output += data.toString()
@@ -530,6 +585,17 @@ Make it engaging and educational.`
 
       proc.on('close', (code) => {
         debug('spawnClaude', 'Process closed', { pid, code, outputLength: output.length, errorLength: errorOutput.length })
+        console.log(`[generation-service] Claude process ${pid} closed with code: ${code}, output length: ${output.length}`)
+
+        // Clean up temp file
+        try {
+          if (fs.existsSync(tempPromptFile)) {
+            fs.unlinkSync(tempPromptFile)
+          }
+        } catch {
+          // Ignore cleanup errors
+        }
+
         // Only delete from map if this is still the active process for this thread
         // (prevents old process from removing new process's entry)
         if (this.activeProcesses.get(threadId) === proc) {
@@ -541,6 +607,7 @@ Make it engaging and educational.`
         if (code === 0) {
           resolve(output)
         } else {
+          console.error(`[generation-service] Claude process ${pid} failed with code ${code}:`, errorOutput.slice(0, 500))
           debug('spawnClaude', 'Process failed', { pid, code, errorOutput: errorOutput.slice(0, 500) })
           reject(new Error(errorOutput || `Claude exited with code ${code}`))
         }
@@ -548,6 +615,17 @@ Make it engaging and educational.`
 
       proc.on('error', (err) => {
         debug('spawnClaude', 'Process error', { pid, error: err.message })
+        console.error(`[generation-service] Claude process error:`, err.message)
+
+        // Clean up temp file
+        try {
+          if (fs.existsSync(tempPromptFile)) {
+            fs.unlinkSync(tempPromptFile)
+          }
+        } catch {
+          // Ignore cleanup errors
+        }
+
         // Only delete from map if this is still the active process
         if (this.activeProcesses.get(threadId) === proc) {
           this.activeProcesses.delete(threadId)
