@@ -5,12 +5,12 @@ import type { ProcessRecord, ChatMessage, LearningProgress } from '../types/elec
 import FileTree from '../components/FileTree'
 import LessonViewer from '../components/LessonViewer'
 import ChatInterface from '../components/ChatInterface'
+import { CodeViewer } from '../components/CodeViewer'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle, Clock, CheckCircle2, Circle } from 'lucide-react'
+import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle, Clock, CheckCircle2, Circle, PanelLeftClose, PanelLeft, GripVertical } from 'lucide-react'
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -24,6 +24,8 @@ export default function ProjectDetail() {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
   const [chatLoading, setChatLoading] = useState(false)
   const [progress, setProgress] = useState<LearningProgress | null>(null)
+  const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
+  const [fileTreeWidth, setFileTreeWidth] = useState(256)
 
   const checkRunningProcess = useCallback(async () => {
     if (!id) return
@@ -160,6 +162,28 @@ export default function ProjectDetail() {
     return `${hours}h ${remainingMins}m`
   }
 
+  // Handle resize drag
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+
+    const startX = e.clientX
+    const startWidth = fileTreeWidth
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const newWidth = startWidth + (e.clientX - startX)
+      // Clamp between 150 and 500px
+      setFileTreeWidth(Math.min(500, Math.max(150, newWidth)))
+    }
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove)
+      document.removeEventListener('mouseup', handleMouseUp)
+    }
+
+    document.addEventListener('mousemove', handleMouseMove)
+    document.addEventListener('mouseup', handleMouseUp)
+  }, [fileTreeWidth])
+
   async function handleSendChatMessage(message: string) {
     if (!project) return
 
@@ -295,17 +319,57 @@ export default function ProjectDetail() {
       {/* Main Content */}
       <div className="flex-1 flex overflow-hidden">
         {/* File Tree Sidebar */}
-        <div className="w-64 border-r border-border">
-          <ScrollArea className="h-full">
-            <div className="p-2">
-              <FileTree
-                projectPath={project.path}
-                onFileSelect={handleFileSelect}
-                selectedFile={selectedFile}
-              />
+        {!fileTreeCollapsed && (
+          <>
+            <div
+              className="border-r border-border flex flex-col"
+              style={{ width: fileTreeWidth }}
+            >
+              <div className="flex items-center justify-between p-2 border-b border-border">
+                <span className="text-xs font-medium text-muted-foreground uppercase">Files</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="size-6 p-0 cursor-pointer"
+                  onClick={() => setFileTreeCollapsed(true)}
+                >
+                  <PanelLeftClose className="size-4" />
+                </Button>
+              </div>
+              <ScrollArea className="flex-1">
+                <div className="p-2">
+                  <FileTree
+                    projectPath={project.path}
+                    onFileSelect={handleFileSelect}
+                    selectedFile={selectedFile}
+                  />
+                </div>
+              </ScrollArea>
             </div>
-          </ScrollArea>
-        </div>
+
+            {/* Resizable divider */}
+            <div
+              className="w-1 bg-border hover:bg-primary/50 cursor-col-resize flex items-center justify-center group transition-colors"
+              onMouseDown={handleResizeStart}
+            >
+              <GripVertical className="size-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+          </>
+        )}
+
+        {/* Collapsed file tree toggle */}
+        {fileTreeCollapsed && (
+          <div className="border-r border-border p-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="size-8 p-0 cursor-pointer"
+              onClick={() => setFileTreeCollapsed(false)}
+            >
+              <PanelLeft className="size-4" />
+            </Button>
+          </div>
+        )}
 
         {/* Content Area */}
         <div className="flex-1 overflow-hidden">
@@ -336,20 +400,9 @@ export default function ProjectDetail() {
 
             <TabsContent value="code" className="flex-1 overflow-auto m-0 p-4">
               {selectedFile ? (
-                <Card>
-                  <CardHeader className="py-3">
-                    <CardTitle className="text-sm font-mono">
-                      {selectedFile.split('/').pop()}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    <ScrollArea className="h-[calc(100vh-300px)]">
-                      <pre className="p-4 text-sm font-mono text-muted-foreground">
-                        <code>{fileContent}</code>
-                      </pre>
-                    </ScrollArea>
-                  </CardContent>
-                </Card>
+                <ScrollArea className="h-[calc(100vh-250px)]">
+                  <CodeViewer filename={selectedFile} content={fileContent} />
+                </ScrollArea>
               ) : (
                 <div className="text-center text-muted-foreground py-12">
                   Select a file from the tree to view its contents

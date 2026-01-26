@@ -1,0 +1,92 @@
+import { useState, useEffect, useRef } from 'react'
+import { FileIcon } from '@/lib/file-icons'
+import { highlightCode } from '@/lib/syntax-highlighter'
+import { cn } from '@/lib/utils'
+import { Loader2 } from 'lucide-react'
+import DOMPurify from 'dompurify'
+
+interface CodeViewerProps {
+  filename: string
+  content: string
+  className?: string
+}
+
+export function CodeViewer({ filename, content, className }: CodeViewerProps) {
+  const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const abortRef = useRef(false)
+
+  useEffect(() => {
+    // Reset state when content/filename changes
+    setIsLoading(true)
+    setError(null)
+    setHighlightedHtml(null)
+    abortRef.current = false
+
+    async function highlight() {
+      try {
+        const html = await highlightCode(content, filename)
+
+        // Check if we should abort (component unmounted or new request started)
+        if (abortRef.current) return
+
+        setHighlightedHtml(html)
+        setError(null)
+      } catch (err) {
+        if (abortRef.current) return
+
+        console.error('Syntax highlighting failed:', err)
+        setError('Failed to highlight code')
+      } finally {
+        if (!abortRef.current) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    highlight()
+
+    // Cleanup - abort if component unmounts or deps change
+    return () => {
+      abortRef.current = true
+    }
+  }, [content, filename])
+
+  // Get just the filename from a path
+  const displayName = filename.split('/').pop() || filename
+
+  return (
+    <div className={cn('rounded-lg border border-border overflow-hidden', className)}>
+      {/* Header with file icon and name */}
+      <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 border-b border-border">
+        <FileIcon filename={displayName} size="md" />
+        <span className="text-sm font-mono text-foreground">{displayName}</span>
+      </div>
+
+      {/* Code content */}
+      <div className="overflow-auto">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : error ? (
+          // Fallback to plain text on error
+          <pre className="p-4 text-sm font-mono text-muted-foreground whitespace-pre-wrap">
+            <code>{content}</code>
+          </pre>
+        ) : highlightedHtml ? (
+          <div
+            className="p-4 text-sm [&_.shiki]:bg-transparent [&_pre]:m-0 [&_pre]:p-0 [&_code]:block"
+            dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(highlightedHtml) }}
+          />
+        ) : (
+          // Fallback if no HTML generated
+          <pre className="p-4 text-sm font-mono text-muted-foreground whitespace-pre-wrap">
+            <code>{content}</code>
+          </pre>
+        )}
+      </div>
+    </div>
+  )
+}

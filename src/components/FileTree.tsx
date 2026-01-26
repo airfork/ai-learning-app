@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import type { FileNode } from '../types/electron'
 import { cn } from '@/lib/utils'
-import { ChevronRight, ChevronDown, File, Folder } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder } from 'lucide-react'
+import { FileIcon } from '@/lib/file-icons'
 
 interface FileTreeProps {
   projectPath: string
@@ -25,14 +26,14 @@ function FileTreeNode({ node, depth, onFileSelect, selectedFile, defaultExpanded
       <button
         onClick={() => onFileSelect(node.path)}
         className={cn(
-          'w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2',
+          'w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2 cursor-pointer',
           selectedFile === node.path
             ? 'bg-primary text-primary-foreground'
             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
         )}
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
       >
-        <File className="size-3.5 shrink-0" />
+        <FileIcon filename={node.name} />
         <span className="text-sm truncate">{node.name}</span>
       </button>
     )
@@ -42,7 +43,7 @@ function FileTreeNode({ node, depth, onFileSelect, selectedFile, defaultExpanded
     <div>
       <button
         onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2 text-foreground hover:bg-accent"
+        className="w-full text-left px-2 py-1 rounded-md transition-colors flex items-center gap-2 text-foreground hover:bg-accent cursor-pointer"
         style={{ paddingLeft: `${depth * 12 + 8}px` }}
       >
         {isExpanded ? (
