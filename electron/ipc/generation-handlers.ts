@@ -48,7 +48,14 @@ export function registerGenerationHandlers() {
   })
 
   ipcMain.handle('generation:threads:delete', async (_, id: string) => {
-    // Delete associated tasks and messages first
+    // Cancel any active generation first
+    try {
+      await generationService.cancelGeneration(id)
+    } catch (error) {
+      console.error('Error cancelling generation during thread delete:', error)
+    }
+
+    // Delete associated tasks and messages
     tasksRepo.deleteTasksByThreadId(id)
     messagesRepo.deleteMessagesByThreadId(id)
     threadsRepo.deleteThread(id)

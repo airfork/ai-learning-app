@@ -19,16 +19,25 @@ export default function Running() {
       const allProcesses = await window.electronAPI.getRunningProcesses()
       setProcesses(allProcesses)
 
-      // Auto-select first process if none selected
-      if (allProcesses.length > 0 && !selectedProcessId) {
-        setSelectedProcessId(allProcesses[0].id)
-      }
+      // Reset selection if current selection is no longer valid
+      setSelectedProcessId(current => {
+        // If no current selection, select first process
+        if (!current && allProcesses.length > 0) {
+          return allProcesses[0].id
+        }
+        // If current selection is still valid, keep it
+        if (current && allProcesses.some(p => p.id === current)) {
+          return current
+        }
+        // Otherwise select first available or null
+        return allProcesses.length > 0 ? allProcesses[0].id : null
+      })
     } catch (error) {
       console.error('Failed to load processes:', error)
     } finally {
       setLoading(false)
     }
-  }, [selectedProcessId])
+  }, [])
 
   useEffect(() => {
     loadProcesses()

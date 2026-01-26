@@ -1,6 +1,8 @@
 import { ipcMain } from 'electron'
 import * as projectsRepo from '../database/repositories/projects'
 import * as settingsRepo from '../database/repositories/settings'
+import { generationService } from '../services/generation-service'
+import * as threadsRepo from '../database/repositories/generation-threads'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -62,6 +64,16 @@ export function registerDatabaseHandlers() {
   ipcMain.handle('db:projects:deleteWithFiles', async (_, id: string, deleteFiles: boolean) => {
     const project = projectsRepo.getProjectById(id)
     if (!project) return { success: false, error: 'Project not found' }
+
+    // Cancel any active generations for this project's threads
+    const threads = threadsRepo.getThreadsByProjectId(id)
+    for (const thread of threads) {
+      try {
+        await generationService.cancelGeneration(thread.id)
+      } catch (error) {
+        console.error('Error cancelling generation for thread:', thread.id, error)
+      }
+    }
 
     // Delete from database first
     projectsRepo.deleteProject(id)

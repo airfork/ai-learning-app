@@ -1,5 +1,8 @@
 import { getDatabase } from '../db'
 import { v4 as uuidv4 } from 'uuid'
+import * as threadsRepo from './generation-threads'
+import * as tasksRepo from './generation-tasks'
+import * as messagesRepo from './generation-messages'
 
 interface Project {
   id: string
@@ -196,6 +199,16 @@ export function updateProject(id: string, data: Partial<Project>): Project {
 
 export function deleteProject(id: string): void {
   const db = getDatabase()
+
+  // Clean up associated generation threads first
+  const threads = threadsRepo.getThreadsByProjectId(id)
+  for (const thread of threads) {
+    tasksRepo.deleteTasksByThreadId(thread.id)
+    messagesRepo.deleteMessagesByThreadId(thread.id)
+    threadsRepo.deleteThread(thread.id)
+  }
+
+  // Now delete the project
   const stmt = db.prepare('DELETE FROM projects WHERE id = ?')
   stmt.run(id)
 }

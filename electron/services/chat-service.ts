@@ -1,9 +1,16 @@
 import { spawn } from 'child_process'
 import { EventEmitter } from 'events'
 import path from 'path'
+import os from 'os'
 import fs from 'fs'
 import { v4 as uuid } from 'uuid'
 import { app } from 'electron'
+
+function isPathAllowed(targetPath: string): boolean {
+  const normalizedPath = path.resolve(targetPath)
+  const homeDir = os.homedir()
+  return normalizedPath.startsWith(homeDir + path.sep)
+}
 
 export interface ChatMessage {
   id: string
@@ -91,6 +98,11 @@ class ChatService extends EventEmitter {
     projectPath: string,
     userMessage: string
   ): Promise<ChatMessage> {
+    // Validate project path
+    if (!isPathAllowed(projectPath)) {
+      throw new Error('Invalid project path')
+    }
+
     // Add user message to history
     this.addMessage(projectId, 'user', userMessage)
 
@@ -133,11 +145,16 @@ Provide a helpful, educational response. When referencing code, use markdown cod
       let output = ''
       let errorOutput = ''
 
-      const proc = spawn('claude', ['-p', prompt, '--output-format', 'text'], {
+      // Use stdin instead of -p flag to avoid E2BIG on large prompts
+      const proc = spawn('claude', ['--output-format', 'text'], {
         cwd,
         shell: false,
         env: { ...process.env }
       })
+
+      // Write prompt to stdin
+      proc.stdin?.write(prompt)
+      proc.stdin?.end()
 
       proc.stdout?.on('data', (data: Buffer) => {
         output += data.toString()

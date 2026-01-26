@@ -283,22 +283,29 @@ Keep it simple but educational. Include a README.md and any necessary configurat
     const maxIterations = settings.maxIterationsPerTask || 3
 
     while (true) {
-      // Short-circuit if thread was cancelled
+      // Short-circuit if thread was cancelled OR is replanning
       const thread = threadsRepo.getThreadById(threadId)
-      if (thread?.status === 'cancelled') {
+      if (!thread || thread.status === 'cancelled' || thread.status === 'planning') {
+        debug('processNextTask', 'Exiting loop - thread cancelled or replanning', { status: thread?.status })
         break
       }
 
       const nextTask = tasksRepo.getNextExecutableTask(threadId)
 
       if (!nextTask) {
+        // Re-check thread status before finalizing (could have changed to planning)
+        const currentThread = threadsRepo.getThreadById(threadId)
+        if (currentThread?.status === 'cancelled' || currentThread?.status === 'planning') {
+          debug('processNextTask', 'Skipping finalization - thread cancelled or replanning')
+          break
+        }
+
         // Check if all tasks are complete
         if (tasksRepo.areAllTasksComplete(threadId)) {
           await this.finalizeProject(threadId, projectPath)
         } else if (tasksRepo.hasFailedTasks(threadId)) {
-          // Don't overwrite cancelled status - it takes precedence over error
-          const currentThread = threadsRepo.getThreadById(threadId)
-          if (currentThread?.status !== 'cancelled') {
+          // Don't overwrite cancelled/planning status
+          if (currentThread?.status !== 'cancelled' && currentThread?.status !== 'planning') {
             threadsRepo.updateThreadStatus(threadId, 'error')
           }
         }
@@ -689,11 +696,11 @@ Make it engaging and educational.`
       debug('handleUserGuidance', 'No active process to kill')
     }
 
-    // Mark running/pending tasks as cancelled
+    // Mark running/pending/failed tasks as cancelled (clear slate for replan)
     const tasks = tasksRepo.getTasksByThreadId(threadId)
     debug('handleUserGuidance', 'Cancelling tasks', { taskCount: tasks.length })
     for (const task of tasks) {
-      if (task.status === 'running' || task.status === 'pending') {
+      if (task.status === 'running' || task.status === 'pending' || task.status === 'failed') {
         tasksRepo.updateTaskStatus(task.id, 'cancelled')
       }
     }

@@ -98,7 +98,9 @@ CREATE TABLE IF NOT EXISTS generation_threads (
   quality_score REAL,
 
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL
 );
 
 -- Generation messages table (thread conversation)

@@ -30,13 +30,22 @@ class ProcessManager extends EventEmitter {
     const proc = spawn(command, [], {
       cwd,
       shell: true,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, FORCE_COLOR: '1' }
     })
+
+    proc.unref()
+
+    // Check if spawn succeeded
+    if (proc.pid === undefined) {
+      throw new Error(`Failed to spawn process: ${command}`)
+    }
 
     const info: ProcessInfo = {
       id,
       projectId,
-      pid: proc.pid!,
+      pid: proc.pid,
       command,
       cwd,
       startedAt,

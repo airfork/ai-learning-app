@@ -125,6 +125,12 @@ export function updateThreadQualityScore(id: string, score: number): GenerationT
   return getThreadById(id)
 }
 
+export function getThreadsByProjectId(projectId: string): GenerationThread[] {
+  const db = getDatabase()
+  const rows = db.prepare('SELECT * FROM generation_threads WHERE project_id = ?').all(projectId)
+  return rows.map(rowToThread)
+}
+
 export function deleteThread(id: string): void {
   const db = getDatabase()
   db.prepare('DELETE FROM generation_threads WHERE id = ?').run(id)
