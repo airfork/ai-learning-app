@@ -1,13 +1,18 @@
-import { NavLink } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
   Inbox,
   FolderOpen,
   Play,
   Settings,
-  GraduationCap
+  GraduationCap,
+  PanelLeftClose,
+  PanelLeft
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const navItems = [
   { path: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -18,32 +23,101 @@ const navItems = [
 ]
 
 export default function Sidebar() {
+  const [collapsed, setCollapsed] = useState(false)
+  const location = useLocation()
+
+  const isActive = (path: string) => {
+    if (path === '/') {
+      return location.pathname === '/'
+    }
+    return location.pathname.startsWith(path)
+  }
+
   return (
-    <nav className="w-56 bg-sidebar h-full p-4 flex flex-col border-r border-sidebar-border">
-      <div className="flex items-center gap-2 px-2 mb-8">
-        <GraduationCap className="size-6 text-primary" />
-        <h1 className="text-lg font-bold text-sidebar-foreground">AI Learning</h1>
+    <nav className={cn(
+      "bg-sidebar h-full flex flex-col border-r border-sidebar-border transition-all duration-200",
+      collapsed ? "w-[72px] p-3" : "w-56 p-4"
+    )}>
+      <div className={cn(
+        "flex items-center mb-6",
+        collapsed ? "justify-center" : "gap-2 px-2"
+      )}>
+        <GraduationCap className={cn("text-primary shrink-0", collapsed ? "size-7" : "size-6")} />
+        {!collapsed && (
+          <h1 className="text-lg font-bold text-sidebar-foreground">AI Learning</h1>
+        )}
       </div>
-      <ul className="space-y-1">
-        {navItems.map(({ path, label, icon: Icon }) => (
-          <li key={path}>
-            <NavLink
-              to={path}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg transition-colors',
-                  isActive
-                    ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                )
-              }
-            >
-              <Icon className="size-4" />
-              <span>{label}</span>
-            </NavLink>
-          </li>
-        ))}
-      </ul>
+
+      <TooltipProvider delayDuration={0}>
+        <ul className={cn("flex-1", collapsed ? "flex flex-col items-center gap-4" : "space-y-1")}>
+          {navItems.map(({ path, label, icon: Icon }) => {
+            const active = isActive(path)
+
+            return (
+              <li key={path}>
+                {collapsed ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Link
+                        to={path}
+                        className={cn(
+                          'flex items-center justify-center size-11 rounded-xl transition-all cursor-pointer outline-none',
+                          active
+                            ? 'bg-primary text-primary-foreground shadow-md'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        )}
+                      >
+                        <Icon className="size-5" />
+                      </Link>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" sideOffset={12}>
+                      {label}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <NavLink
+                    to={path}
+                    end={path === '/'}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-3 px-3 py-2 rounded-lg transition-colors cursor-pointer',
+                        isActive
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+                      )
+                    }
+                  >
+                    <Icon className="size-4" />
+                    <span>{label}</span>
+                  </NavLink>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </TooltipProvider>
+
+      {/* Collapse toggle button */}
+      <div className={cn(collapsed && "flex justify-center")}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setCollapsed(!collapsed)}
+          className={cn(
+            "mt-auto text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent",
+            collapsed ? "size-11 p-0" : ""
+          )}
+        >
+          {collapsed ? (
+            <PanelLeft className="size-5" />
+          ) : (
+            <>
+              <PanelLeftClose className="size-4" />
+              <span className="ml-2">Collapse</span>
+            </>
+          )}
+        </Button>
+      </div>
     </nav>
   )
 }

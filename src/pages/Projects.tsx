@@ -10,7 +10,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { RefreshCw } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { RefreshCw, Loader2, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import type { Project } from '../types/database'
 
 export default function Projects() {
   const { projects, loading, reload } = useProjects()
@@ -18,6 +30,10 @@ export default function Projects() {
   const [syncing, setSyncing] = useState(false)
   const [languageFilter, setLanguageFilter] = useState('all')
   const [frameworkFilter, setFrameworkFilter] = useState('all')
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
+  const [deleteFiles, setDeleteFiles] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const allLanguages = useMemo(() => {
     const langs = new Set<string>()
@@ -58,6 +74,50 @@ export default function Projects() {
       alert(`Sync failed: ${error}`)
     } finally {
       setSyncing(false)
+    }
+  }
+
+  function openDeleteDialog(project: Project) {
+    setProjectToDelete(project)
+    setDeleteFiles(false)
+    setDeleteDialogOpen(true)
+  }
+
+  async function handleConfirmDelete() {
+    if (!projectToDelete) return
+
+    setDeleting(true)
+    try {
+      const result = await window.electronAPI.deleteProjectWithFiles(projectToDelete.id, deleteFiles)
+
+      if (!result.success) {
+        toast.error('Failed to delete project', {
+          description: result.error || 'Unknown error'
+        })
+        return
+      }
+
+      if (deleteFiles && !result.filesDeleted) {
+        toast.warning('Project removed but files were not deleted', {
+          description: result.error || 'Files could not be deleted from disk',
+          duration: 6000
+        })
+      } else if (deleteFiles && result.filesDeleted) {
+        toast.success('Project and files deleted')
+      } else {
+        toast.success('Project removed from library')
+      }
+
+      setDeleteDialogOpen(false)
+      setProjectToDelete(null)
+      await reload()
+    } catch (error) {
+      console.error('Failed to delete project:', error)
+      toast.error('Failed to delete project', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      })
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -122,10 +182,72 @@ export default function Projects() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredProjects.map(project => (
-            <ProjectCard key={project.id} project={project} />
+            <ProjectCard
+              key={project.id}
+              project={project}
+              onDelete={openDeleteDialog}
+            />
           ))}
         </div>
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Project</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{projectToDelete?.name}"?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="flex items-start space-x-2 p-3 bg-muted/50 rounded-md">
+              <Checkbox
+                id="delete-files"
+                checked={deleteFiles}
+                onCheckedChange={(checked) => setDeleteFiles(checked === true)}
+              />
+              <div className="grid gap-1.5 leading-none">
+                <Label
+                  htmlFor="delete-files"
+                  className="text-sm font-medium cursor-pointer"
+                >
+                  Also delete project files from filesystem
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  This will permanently delete all files at: {projectToDelete?.path}
+                </p>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  Delete
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

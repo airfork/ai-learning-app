@@ -6,7 +6,10 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Plus, Sparkles, Loader2, Trash2, Clock, CheckCircle, AlertCircle, PlayCircle, Square } from 'lucide-react'
+import { toast } from 'sonner'
 import type { GenerationThread } from '@/types/electron'
 
 const STATUS_CONFIG: Record<GenerationThread['status'], { label: string; icon: React.ReactNode; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
@@ -26,6 +29,10 @@ export default function Inbox() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [newPrompt, setNewPrompt] = useState('')
   const [creating, setCreating] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [threadToDelete, setThreadToDelete] = useState<GenerationThread | null>(null)
+  const [deleteProject, setDeleteProject] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   const loadThreads = useCallback(async () => {
     try {
@@ -58,14 +65,63 @@ export default function Inbox() {
     }
   }
 
-  async function handleDeleteThread(id: string) {
-    if (!confirm('Are you sure you want to delete this request?')) return
+  function openDeleteDialog(thread: GenerationThread) {
+    setThreadToDelete(thread)
+    setDeleteProject(false)
+    setDeleteDialogOpen(true)
+  }
 
+  async function handleConfirmDelete() {
+    if (!threadToDelete) return
+
+    setDeleting(true)
     try {
-      await window.electronAPI.deleteGenerationThread(id)
+      let filesWereDeleted = false
+
+      // If thread has a project and user wants to delete it
+      if (threadToDelete.projectId && deleteProject) {
+        const result = await window.electronAPI.deleteProjectWithFiles(threadToDelete.projectId, true)
+
+        if (!result.success) {
+          toast.error('Failed to delete project', {
+            description: result.error || 'Unknown error'
+          })
+          return
+        }
+
+        filesWereDeleted = result.filesDeleted === true
+
+        // Warn if files weren't deleted
+        if (!filesWereDeleted) {
+          toast.warning('Project removed but files were not deleted', {
+            description: result.error || 'Files could not be deleted from disk',
+            duration: 6000
+          })
+        }
+      }
+
+      await window.electronAPI.deleteGenerationThread(threadToDelete.id)
+
+      // Show success toast based on what was deleted
+      if (threadToDelete.projectId && deleteProject) {
+        if (filesWereDeleted) {
+          toast.success('Request and project files deleted')
+        }
+        // If files weren't deleted, we already showed a warning
+      } else {
+        toast.success('Request deleted')
+      }
+
+      setDeleteDialogOpen(false)
+      setThreadToDelete(null)
       loadThreads()
     } catch (error) {
       console.error('Failed to delete thread:', error)
+      toast.error('Failed to delete request', {
+        description: error instanceof Error ? error.message : 'Unknown error'
+      })
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -196,7 +252,7 @@ export default function Inbox() {
                         className="shrink-0 text-muted-foreground hover:text-destructive"
                         onClick={(e) => {
                           e.stopPropagation()
-                          handleDeleteThread(thread.id)
+                          openDeleteDialog(thread)
                         }}
                       >
                         <Trash2 className="size-4" />
@@ -209,6 +265,69 @@ export default function Inbox() {
           </div>
         </ScrollArea>
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Request</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this generation request?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
+              "{threadToDelete?.userPrompt}"
+            </p>
+            {threadToDelete?.projectId && (
+              <div className="flex items-start space-x-2 p-3 bg-muted/50 rounded-md">
+                <Checkbox
+                  id="delete-project"
+                  checked={deleteProject}
+                  onCheckedChange={(checked) => setDeleteProject(checked === true)}
+                />
+                <div className="grid gap-1.5 leading-none">
+                  <Label
+                    htmlFor="delete-project"
+                    className="text-sm font-medium cursor-pointer"
+                  >
+                    Also delete the generated project files
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    This will permanently delete all files created for this project from your filesystem.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteDialogOpen(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="size-4" />
+                  Delete
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

@@ -105,6 +105,11 @@ declare global {
       createProject: (data: { path: string; name: string }) => Promise<Project>
       updateProject: (id: string, data: Partial<Project>) => Promise<Project>
       deleteProject: (id: string) => Promise<void>
+      deleteProjectWithFiles: (id: string, deleteFiles: boolean) => Promise<{
+        success: boolean
+        filesDeleted: boolean
+        error?: string
+      }>
       getSettings: () => Promise<Settings>
       updateSettings: (updates: Partial<Settings>) => Promise<Settings>
       selectDirectory: () => Promise<string | null>

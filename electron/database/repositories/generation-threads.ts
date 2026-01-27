@@ -127,7 +127,7 @@ export function updateThreadQualityScore(id: string, score: number): GenerationT
 
 export function getThreadsByProjectId(projectId: string): GenerationThread[] {
   const db = getDatabase()
-  const rows = db.prepare('SELECT * FROM generation_threads WHERE project_id = ?').all(projectId)
+  const rows = db.prepare('SELECT * FROM generation_threads WHERE project_id = ?').all(projectId) as GenerationThreadRow[]
   return rows.map(rowToThread)
 }
 

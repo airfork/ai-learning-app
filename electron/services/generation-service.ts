@@ -304,10 +304,8 @@ Keep it simple but educational. Include a README.md and any necessary configurat
         if (tasksRepo.areAllTasksComplete(threadId)) {
           await this.finalizeProject(threadId, projectPath)
         } else if (tasksRepo.hasFailedTasks(threadId)) {
-          // Don't overwrite cancelled/planning status
-          if (currentThread?.status !== 'cancelled' && currentThread?.status !== 'planning') {
-            threadsRepo.updateThreadStatus(threadId, 'error')
-          }
+          // We already verified status isn't cancelled/planning at line 298
+          threadsRepo.updateThreadStatus(threadId, 'error')
         }
         break
       }
@@ -375,73 +373,28 @@ Keep it simple but educational. Include a README.md and any necessary configurat
     projectPath: string
   ) {
     const taskPrompt = this.buildTaskPrompt(task)
-    const output = await this.spawnClaude(threadId, taskPrompt, projectPath)
+    await this.spawnClaude(threadId, taskPrompt, projectPath)
 
+    // Claude creates files directly with --dangerously-skip-permissions
+    // Verify the expected file was created
     if (task.taskType === 'create_file' && task.taskData.path) {
       const normalizedPath = path.normalize(task.taskData.path as string)
-      if (normalizedPath.startsWith('..') || path.isAbsolute(normalizedPath)) {
-        throw new Error(`Invalid file path: ${task.taskData.path}`)
-      }
-
       const filePath = path.join(projectPath, normalizedPath)
 
-      const resolvedPath = path.resolve(filePath)
-      const resolvedProjectPath = path.resolve(projectPath)
-      if (!resolvedPath.startsWith(resolvedProjectPath + path.sep)) {
-        throw new Error(`Path traversal detected: ${task.taskData.path}`)
-      }
-
-      const fileDir = path.dirname(filePath)
-
-      try {
-        if (!fs.existsSync(fileDir)) {
-          fs.mkdirSync(fileDir, { recursive: true })
-        }
-      } catch (error) {
-        throw new Error(`Failed to create directory ${fileDir}: ${error instanceof Error ? error.message : 'Unknown error'}`)
-      }
-
-      const content = this.extractCodeFromOutput(output, filePath)
-      try {
-        fs.writeFileSync(filePath, content, 'utf-8')
-      } catch (error) {
-        throw new Error(`Failed to write file ${filePath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      if (!fs.existsSync(filePath)) {
+        throw new Error(`Claude did not create expected file: ${task.taskData.path}`)
       }
     } else if (task.taskType === 'create_readme') {
       const readmePath = path.join(projectPath, 'README.md')
-      try {
-        fs.writeFileSync(readmePath, output.trim(), 'utf-8')
-      } catch (error) {
-        throw new Error(`Failed to write file ${readmePath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      if (!fs.existsSync(readmePath)) {
+        throw new Error('Claude did not create expected file: README.md')
       }
     } else if (task.taskType === 'create_lesson') {
       const lessonPath = path.join(projectPath, 'LESSON.md')
-      try {
-        fs.writeFileSync(lessonPath, output.trim(), 'utf-8')
-      } catch (error) {
-        throw new Error(`Failed to write file ${lessonPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      if (!fs.existsSync(lessonPath)) {
+        throw new Error('Claude did not create expected file: LESSON.md')
       }
     }
-  }
-
-  private extractCodeFromOutput(output: string, filePath: string): string {
-    // Try to extract code from markdown code blocks
-    const ext = path.extname(filePath).slice(1)
-    const codeBlockRegex = new RegExp(`\`\`\`(?:${ext})?\\n([\\s\\S]*?)\`\`\``, 'i')
-    const match = output.match(codeBlockRegex)
-
-    if (match) {
-      return match[1].trim()
-    }
-
-    // Fallback: try generic code block
-    const genericMatch = output.match(/```\w*\n([\s\S]*?)```/)
-    if (genericMatch) {
-      return genericMatch[1].trim()
-    }
-
-    // No code block found, return trimmed output
-    return output.trim()
   }
 
   private buildTaskPrompt(task: tasksRepo.GenerationTask): string {
@@ -456,26 +409,26 @@ Write production-quality code with:
 
 This is for a learning project, so include educational comments explaining what the code does.
 
-IMPORTANT: Output ONLY the file content wrapped in a markdown code block. Do not include any other text before or after the code block.`
+Use the Write tool to create the file directly. Create any necessary parent directories.`
 
       case 'create_readme':
-        return `Create a comprehensive README.md that includes:
+        return `Create a README.md file in the current directory that includes:
 - Project title and description
 - Setup instructions
 - How to run the project
 - Key concepts covered
 - Learning objectives
 
-Output ONLY the content in markdown format.`
+Use the Write tool to create the README.md file directly.`
 
       case 'create_lesson':
-        return `Create a LESSON.md file that teaches the concepts in this project:
+        return `Create a LESSON.md file in the current directory that teaches the concepts in this project:
 - Start with an introduction to what will be learned
 - Explain each key concept with examples from the code
 - Include exercises for the learner
 - End with a summary and next steps
 
-Output ONLY the content in markdown format.`
+Use the Write tool to create the LESSON.md file directly.`
 
       default:
         return `Execute this task: ${task.taskType}
@@ -501,10 +454,12 @@ The lesson should:
 4. Include exercises and challenges
 5. Provide a summary
 
-Make it engaging and educational.`
+Make it engaging and educational.
+
+First, read the project files to understand what was created, then use the Write tool to create LESSON.md directly.`
 
     try {
-      const output = await this.spawnClaude(threadId, lessonPrompt, projectPath)
+      await this.spawnClaude(threadId, lessonPrompt, projectPath)
 
       // Check if thread was cancelled during lesson generation
       const currentThread = threadsRepo.getThreadById(threadId)
@@ -512,13 +467,8 @@ Make it engaging and educational.`
         return
       }
 
+      // Claude creates the file directly - verify it exists
       const lessonPath = path.join(projectPath, 'LESSON.md')
-      try {
-        fs.writeFileSync(lessonPath, output.trim(), 'utf-8')
-      } catch (error) {
-        throw new Error(`Failed to write file ${lessonPath}: ${error instanceof Error ? error.message : 'Unknown error'}`)
-      }
-
       if (fs.existsSync(lessonPath)) {
         projectsRepo.updateProject(thread.projectId, {
           lessonFile: lessonPath,
@@ -557,12 +507,15 @@ Make it engaging and educational.`
         return
       }
 
-      // Use claude CLI with print mode, reading prompt from file via stdin
+      // Use claude CLI with permissions to create files directly
       // Ensure PATH includes common locations for claude binary
       const claudePath = findClaudeBinary()
       debug('spawnClaude', 'Spawning claude process', { claudePath })
 
-      const proc = spawn(claudePath, ['--output-format', 'text'], {
+      const proc = spawn(claudePath, [
+        '--dangerously-skip-permissions',
+        '--output-format', 'text'
+      ], {
         cwd,
         shell: false,
         stdio: ['pipe', 'pipe', 'pipe'],
