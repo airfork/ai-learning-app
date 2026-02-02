@@ -117,9 +117,14 @@ export function registerProcessHandlers() {
   // Get run log content from disk
   ipcMain.handle('process:getRunLog', async (_, runId: string) => {
     const record = processRepo.getProcessById(runId)
-    if (!record || !record.logFile) return null
+    if (!record) return null
+    const logFilePath = record.logFile ?? path.join(ensureLogDir(record.projectId), `${record.id}.log`)
+    if (!record.logFile) {
+      processRepo.updateProcessLogFile(record.id, logFilePath)
+    }
     try {
-      return fs.readFileSync(record.logFile, 'utf-8')
+      if (!fs.existsSync(logFilePath)) return null
+      return fs.readFileSync(logFilePath, 'utf-8')
     } catch {
       return null
     }

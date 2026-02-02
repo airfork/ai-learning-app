@@ -110,6 +110,11 @@
   @apply m-0 p-0;
 }
 
+/* Terminal read-only presentation */
+.terminal-readonly .xterm-cursor-layer {
+  display: none;
+}
+
 /* Line highlight animation for CodeViewer */
 @keyframes fadeOut {
   0% {

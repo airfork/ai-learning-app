@@ -157,6 +157,7 @@ function ProjectRunsView({ projectId, onBack }: { projectId: string; onBack: () 
   const [project, setProject] = useState<Project | null>(null)
   const [runs, setRuns] = useState<ProcessRecord[]>([])
   const [activeRun, setActiveRun] = useState<ProcessRecord | null>(null)
+  const [activeRunLog, setActiveRunLog] = useState<string | null>(null)
   const [selectedHistoryRunId, setSelectedHistoryRunId] = useState<string | null>(null)
   const [historyLog, setHistoryLog] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -178,6 +179,33 @@ function ProjectRunsView({ projectId, onBack }: { projectId: string; onBack: () 
   }, [projectId])
 
   useEffect(() => { loadData() }, [loadData])
+
+  useEffect(() => {
+    if (!activeRun) {
+      setActiveRunLog(null)
+      return
+    }
+
+    let cancelled = false
+    async function loadActiveRunLog() {
+      try {
+        const log = await window.electronAPI.getRunLog(activeRun.id)
+        if (!cancelled) {
+          setActiveRunLog(log)
+        }
+      } catch {
+        if (!cancelled) {
+          setActiveRunLog(null)
+        }
+      }
+    }
+
+    loadActiveRunLog()
+
+    return () => {
+      cancelled = true
+    }
+  }, [activeRun?.id])
 
   useEffect(() => {
     const cleanup = window.electronAPI.onProcessExit(() => loadData())
@@ -247,7 +275,7 @@ function ProjectRunsView({ projectId, onBack }: { projectId: string; onBack: () 
             </div>
           </CardHeader>
           <CardContent className="flex-1 p-0 overflow-hidden">
-            <TerminalView processId={activeRun.id} />
+            <TerminalView processId={activeRun.id} initialContent={activeRunLog ?? undefined} />
           </CardContent>
         </Card>
       )}
