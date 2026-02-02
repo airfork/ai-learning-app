@@ -18,6 +18,7 @@ export default function TerminalPanel({ projectId, runningProcess }: TerminalPan
   const [lastRunId, setLastRunId] = useState<string | null>(null)
   const [fixLoading, setFixLoading] = useState(false)
   const [lastRunStatus, setLastRunStatus] = useState<string | null>(null)
+  const [runningLog, setRunningLog] = useState<string | null>(null)
 
   const storageKey = `terminal-panel-${projectId}`
   const getPersistedState = useCallback(() => {
@@ -65,6 +66,33 @@ export default function TerminalPanel({ projectId, runningProcess }: TerminalPan
     }
     loadLastLog()
   }, [projectId, runningProcess])
+
+  useEffect(() => {
+    if (!runningProcess) {
+      setRunningLog(null)
+      return
+    }
+
+    let cancelled = false
+    async function loadRunningLog() {
+      try {
+        const log = await window.electronAPI.getRunLog(runningProcess.id)
+        if (!cancelled) {
+          setRunningLog(log)
+        }
+      } catch {
+        if (!cancelled) {
+          setRunningLog(null)
+        }
+      }
+    }
+
+    loadRunningLog()
+
+    return () => {
+      cancelled = true
+    }
+  }, [runningProcess?.id])
 
   function getEffectiveHeight(): number {
     if (panelHeight > 0) return panelHeight
@@ -149,21 +177,26 @@ export default function TerminalPanel({ projectId, runningProcess }: TerminalPan
         )}
       </div>
 
-      {isOpen && (
-        <>
-          <div
-            onMouseDown={handleMouseDown}
-            className="h-1 cursor-row-resize bg-border hover:bg-primary/50 transition-colors"
-          />
-          <div style={{ height: getEffectiveHeight() }} className="overflow-hidden">
-            {runningProcess ? (
-              <TerminalView processId={runningProcess.id} />
-            ) : lastLog ? (
-              <TerminalView key={lastRunId} initialContent={lastLog} />
-            ) : null}
-          </div>
-        </>
-      )}
+      <div
+        onMouseDown={isOpen ? handleMouseDown : undefined}
+        className={`bg-border transition-colors ${
+          isOpen
+            ? 'h-1 cursor-row-resize hover:bg-primary/50'
+            : 'h-0 pointer-events-none opacity-0'
+        }`}
+      />
+      <div
+        style={{ height: isOpen ? getEffectiveHeight() : 0 }}
+        className="overflow-hidden transition-[height] duration-200"
+      >
+        <div className={`h-full ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+          {runningProcess ? (
+            <TerminalView processId={runningProcess.id} initialContent={runningLog ?? undefined} />
+          ) : lastLog ? (
+            <TerminalView key={lastRunId} initialContent={lastLog} />
+          ) : null}
+        </div>
+      </div>
     </div>
   )
 }

@@ -15,6 +15,7 @@ export default function TerminalView({ processId, initialContent }: TerminalView
   const fitAddon = useRef<FitAddon | null>(null)
   const [isVisible, setIsVisible] = useState(false)
   const pendingOutput = useRef<string[]>([])
+  const lastInitialContent = useRef<{ processId?: string; content: string } | null>(null)
 
   // Check if container has valid dimensions
   const hasValidDimensions = useCallback(() => {
@@ -87,7 +88,11 @@ export default function TerminalView({ processId, initialContent }: TerminalView
       fontFamily: 'JetBrains Mono, Menlo, Monaco, Courier New, monospace',
       fontSize: 13,
       lineHeight: 1.2,
-      cursorBlink: true,
+      cursorBlink: false,
+      cursorStyle: 'bar',
+      cursorWidth: 0,
+      cursorInactiveStyle: 'none',
+      disableStdin: true,
       convertEol: true,
       scrollback: 5000
     })
@@ -111,11 +116,15 @@ export default function TerminalView({ processId, initialContent }: TerminalView
       for (const data of pendingOutput.current) {
         terminal.write(data)
       }
-      if (initialContent) {
-        terminal.write(initialContent)
-      }
       pendingOutput.current = []
     })
+
+    let cancelled = false
+    if ('fonts' in document && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) safeFit()
+      })
+    }
 
     const handleResize = () => safeFit()
     window.addEventListener('resize', handleResize)
@@ -124,6 +133,7 @@ export default function TerminalView({ processId, initialContent }: TerminalView
     resizeObserver.observe(terminalRef.current)
 
     return () => {
+      cancelled = true
       window.removeEventListener('resize', handleResize)
       resizeObserver.disconnect()
       terminal.dispose()
@@ -131,6 +141,24 @@ export default function TerminalView({ processId, initialContent }: TerminalView
       fitAddon.current = null
     }
   }, [isVisible, safeFit])
+
+  // Apply initial content when available
+  useEffect(() => {
+    if (initialContent == null) return
+    if (
+      lastInitialContent.current?.processId === processId &&
+      lastInitialContent.current?.content === initialContent
+    ) {
+      return
+    }
+    lastInitialContent.current = { processId, content: initialContent }
+    if (terminalInstance.current) {
+      terminalInstance.current.write(initialContent)
+      terminalInstance.current.scrollToBottom()
+    } else {
+      pendingOutput.current.push(initialContent)
+    }
+  }, [initialContent, processId])
 
   // Subscribe to process output
   useEffect(() => {
@@ -188,7 +216,7 @@ export default function TerminalView({ processId, initialContent }: TerminalView
   return (
     <div
       ref={terminalRef}
-      className="w-full h-full min-h-[300px] bg-surface rounded-lg overflow-hidden"
+      className="w-full h-full min-h-0 bg-surface rounded-b-lg overflow-hidden terminal-readonly"
     />
   )
 }
