@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS projects (
   has_tests INTEGER DEFAULT 0,
   package_manager TEXT,
   run_command TEXT,
+  assigned_port INTEGER,
+  verification_status TEXT,
 
   -- AI-generated fields
   concepts TEXT DEFAULT '[]',
@@ -52,16 +54,18 @@ CREATE TABLE IF NOT EXISTS learning_progress (
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
--- Process registry table
-CREATE TABLE IF NOT EXISTS process_registry (
+-- Process runs table (replaces process_registry)
+CREATE TABLE IF NOT EXISTS process_runs (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,
   pid INTEGER,
   command TEXT NOT NULL,
   cwd TEXT NOT NULL,
-  started_at TEXT,
-  status TEXT NOT NULL DEFAULT 'running',
   port INTEGER,
+  status TEXT NOT NULL DEFAULT 'running',
+  started_at TEXT,
+  stopped_at TEXT,
+  exit_code INTEGER,
   log_file TEXT,
 
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -127,4 +131,5 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
 CREATE INDEX IF NOT EXISTS idx_generation_tasks_thread ON generation_tasks(thread_id);
 CREATE INDEX IF NOT EXISTS idx_generation_tasks_status ON generation_tasks(status);
-CREATE INDEX IF NOT EXISTS idx_process_registry_status ON process_registry(status);
+CREATE INDEX IF NOT EXISTS idx_process_runs_status ON process_runs(status);
+CREATE INDEX IF NOT EXISTS idx_process_runs_project ON process_runs(project_id, started_at);

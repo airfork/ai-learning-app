@@ -23,7 +23,7 @@ class ProcessManager extends EventEmitter {
   private processInfo: Map<string, ProcessInfo> = new Map()
   private pollIntervals: Map<string, NodeJS.Timeout> = new Map()
 
-  spawn(projectId: string, command: string, cwd: string): ProcessInfo {
+  spawn(projectId: string, command: string, cwd: string, extraEnv?: Record<string, string>): ProcessInfo {
     const id = uuid()
     const startedAt = new Date().toISOString()
 
@@ -32,7 +32,7 @@ class ProcessManager extends EventEmitter {
       shell: true,
       detached: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, FORCE_COLOR: '1' }
+      env: { ...process.env, FORCE_COLOR: '1', ...extraEnv }
     })
 
     proc.unref()
@@ -121,10 +121,16 @@ class ProcessManager extends EventEmitter {
 
   killByPid(pid: number): boolean {
     try {
-      process.kill(pid, 'SIGTERM')
+      // Kill entire process group (negative PID) since processes are spawned with detached: true
+      process.kill(-pid, 'SIGTERM')
       return true
     } catch {
-      return false
+      try {
+        process.kill(pid, 'SIGTERM')
+        return true
+      } catch {
+        return false
+      }
     }
   }
 
@@ -132,17 +138,22 @@ class ProcessManager extends EventEmitter {
     const info = this.processInfo.get(id)
     if (!info) return false
 
-    // Try to kill via ChildProcess reference first
     const proc = this.processes.get(id)
-    if (proc) {
-      proc.kill('SIGTERM')
+    if (proc && proc.pid) {
+      // Kill the entire process group (negative PID) since we spawn with detached: true
+      try {
+        process.kill(-proc.pid, 'SIGTERM')
+      } catch {
+        // Fallback to killing just the process
+        try { proc.kill('SIGTERM') } catch { /* already exited */ }
+      }
       this.processes.delete(id)
     } else if (info.pid) {
       // Fallback to PID-based killing for reattached processes
       try {
-        process.kill(info.pid, 'SIGTERM')
+        process.kill(-info.pid, 'SIGTERM')
       } catch {
-        // Process may have already exited
+        try { process.kill(info.pid, 'SIGTERM') } catch { /* already exited */ }
       }
     }
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import path from 'path'
 import os from 'os'
 import { initializeDatabase, closeDatabase } from './database/db'
@@ -35,6 +35,12 @@ function createWindow() {
 // Register app-level handlers
 function registerAppHandlers() {
   ipcMain.handle('app:getHomePath', () => os.homedir())
+  ipcMain.handle('shell:openExternal', (_event, url: string) => {
+    // Only allow http/https URLs for security
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      shell.openExternal(url)
+    }
+  })
 }
 
 app.whenReady().then(() => {

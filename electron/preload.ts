@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   createProject: (data: { path: string; name: string }) => ipcRenderer.invoke('db:projects:create', data),
   updateProject: (id: string, data: Record<string, unknown>) => ipcRenderer.invoke('db:projects:update', id, data),
   deleteProject: (id: string) => ipcRenderer.invoke('db:projects:delete', id),
+  deleteProjectWithFiles: (id: string, deleteFiles: boolean) =>
+    ipcRenderer.invoke('db:projects:deleteWithFiles', id, deleteFiles),
 
   getSettings: () => ipcRenderer.invoke('db:settings:getAll'),
   updateSettings: (updates: Record<string, string | number>) => ipcRenderer.invoke('db:settings:update', updates),
@@ -22,6 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   fileExists: (path: string) => ipcRenderer.invoke('fs:fileExists', path),
 
   getHomePath: () => ipcRenderer.invoke('app:getHomePath'),
+  openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
 
   // Process management
   startProcess: (projectId: string, command: string, cwd: string) =>
@@ -31,6 +34,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getProcessesByProject: (projectId: string) => ipcRenderer.invoke('process:getByProject', projectId),
   isProjectRunning: (projectId: string) => ipcRenderer.invoke('process:isProjectRunning', projectId),
   getProcessById: (id: string) => ipcRenderer.invoke('process:getById', id),
+  getRunLog: (runId: string) => ipcRenderer.invoke('process:getRunLog', runId),
+  getAllProcessesByProject: (projectId: string) => ipcRenderer.invoke('process:getAllByProject', projectId),
+  getProjectsWithRuns: () => ipcRenderer.invoke('process:getProjectsWithRuns'),
 
   // Process event listeners
   onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => {
@@ -80,6 +86,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Generation control
   startGeneration: (threadId: string) => ipcRenderer.invoke('generation:start', threadId),
   cancelGeneration: (threadId: string) => ipcRenderer.invoke('generation:cancel', threadId),
+  fixProjectErrors: (projectId: string, errorOutput: string) =>
+    ipcRenderer.invoke('generation:fixErrors', projectId, errorOutput),
   getActiveGenerations: () => ipcRenderer.invoke('generation:getActive'),
 
   // Generation messages

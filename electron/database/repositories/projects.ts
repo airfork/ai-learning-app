@@ -14,6 +14,8 @@ interface Project {
   hasTests: boolean
   packageManager: string | null
   runCommand: string | null
+  assignedPort: number | null
+  verificationStatus: 'passed' | 'failed' | null
   concepts: string[]
   patterns: string[]
   domain: string | null
@@ -41,6 +43,8 @@ interface DbProjectRow {
   has_tests: number
   package_manager: string | null
   run_command: string | null
+  assigned_port: number | null
+  verification_status: string | null
   concepts: string
   patterns: string
   domain: string | null
@@ -69,6 +73,8 @@ function rowToProject(row: DbProjectRow): Project {
     hasTests: Boolean(row.has_tests),
     packageManager: row.package_manager,
     runCommand: row.run_command,
+    assignedPort: row.assigned_port ?? null,
+    verificationStatus: (row.verification_status as Project['verificationStatus']) ?? null,
     concepts: JSON.parse(row.concepts),
     patterns: JSON.parse(row.patterns),
     domain: row.domain,
@@ -151,6 +157,8 @@ export function updateProject(id: string, data: Partial<Project>): Project {
     hasTests: 'has_tests',
     packageManager: 'package_manager',
     runCommand: 'run_command',
+    assignedPort: 'assigned_port',
+    verificationStatus: 'verification_status',
     concepts: 'concepts',
     patterns: 'patterns',
     domain: 'domain',
@@ -211,4 +219,28 @@ export function deleteProject(id: string): void {
   // Now delete the project
   const stmt = db.prepare('DELETE FROM projects WHERE id = ?')
   stmt.run(id)
+}
+
+export function assignPort(projectId: string): number {
+  const db = getDatabase()
+  const usedPorts = db.prepare(
+    'SELECT assigned_port FROM projects WHERE assigned_port IS NOT NULL'
+  ).all() as { assigned_port: number }[]
+  const usedSet = new Set(usedPorts.map(r => r.assigned_port))
+
+  let port = 10000
+  while (usedSet.has(port) && port < 20000) {
+    port++
+  }
+
+  const now = new Date().toISOString()
+  db.prepare('UPDATE projects SET assigned_port = ?, updated_at = ? WHERE id = ?')
+    .run(port, now, projectId)
+  return port
+}
+
+export function getAssignedPort(projectId: string): number | null {
+  const db = getDatabase()
+  const row = db.prepare('SELECT assigned_port FROM projects WHERE id = ?').get(projectId) as { assigned_port: number | null } | undefined
+  return row?.assigned_port ?? null
 }

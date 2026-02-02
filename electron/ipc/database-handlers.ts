@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, app } from 'electron'
 import * as projectsRepo from '../database/repositories/projects'
 import * as settingsRepo from '../database/repositories/settings'
 import { generationService } from '../services/generation-service'
@@ -58,7 +58,12 @@ export function registerDatabaseHandlers() {
   ipcMain.handle('db:projects:getById', (_, id: string) => projectsRepo.getProjectById(id))
   ipcMain.handle('db:projects:create', (_, data) => projectsRepo.createProject(data))
   ipcMain.handle('db:projects:update', (_, id: string, data) => projectsRepo.updateProject(id, data))
-  ipcMain.handle('db:projects:delete', (_, id: string) => projectsRepo.deleteProject(id))
+  ipcMain.handle('db:projects:delete', (_, id: string) => {
+    projectsRepo.deleteProject(id)
+    // Clean up log files for this project
+    const logDir = path.join(app.getPath('userData'), 'logs', id)
+    try { fs.rmSync(logDir, { recursive: true, force: true }) } catch { /* ignore */ }
+  })
 
   // Delete project with optional filesystem deletion
   ipcMain.handle('db:projects:deleteWithFiles', async (_, id: string, deleteFiles: boolean) => {
@@ -75,8 +80,12 @@ export function registerDatabaseHandlers() {
       }
     }
 
-    // Delete from database first
+    // Delete from database first (cascade deletes process_runs rows)
     projectsRepo.deleteProject(id)
+
+    // Clean up log files for this project
+    const logDir = path.join(app.getPath('userData'), 'logs', id)
+    try { fs.rmSync(logDir, { recursive: true, force: true }) } catch { /* ignore */ }
 
     // Optionally delete filesystem
     if (deleteFiles && project.path) {

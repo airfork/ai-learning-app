@@ -1,16 +1,18 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
+import { toast } from 'sonner'
 import type { Project } from '../types/database'
 import type { ProcessRecord, ChatMessage, LearningProgress } from '../types/electron'
 import FileTree from '../components/FileTree'
 import LessonViewer from '../components/LessonViewer'
 import ChatInterface from '../components/ChatInterface'
 import { CodeViewer } from '../components/CodeViewer'
+import TerminalPanel from '../components/TerminalPanel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle, Clock, CheckCircle2, Circle, PanelLeftClose, PanelLeft, GripVertical } from 'lucide-react'
+import { ArrowLeft, Play, Square, BookOpen, Code, Loader2, MessageCircle, Clock, CheckCircle2, Circle, PanelLeftClose, PanelLeft, GripVertical, AlertTriangle } from 'lucide-react'
 
 export default function ProjectDetail() {
   const { id } = useParams()
@@ -26,6 +28,8 @@ export default function ProjectDetail() {
   const [progress, setProgress] = useState<LearningProgress | null>(null)
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
   const [fileTreeWidth, setFileTreeWidth] = useState(256)
+  const [activeTab, setActiveTab] = useState('lesson')
+  const [highlightLine, setHighlightLine] = useState<number | undefined>(undefined)
 
   const checkRunningProcess = useCallback(async () => {
     if (!id) return
@@ -108,6 +112,25 @@ export default function ProjectDetail() {
     }
   }
 
+  async function handleFileClick(filePath: string, line?: number) {
+    try {
+      const exists = await window.electronAPI.fileExists(filePath)
+      if (!exists) {
+        toast.error(`File not found: ${filePath}`)
+        return
+      }
+
+      const content = await window.electronAPI.readFile(filePath)
+      setSelectedFile(filePath)
+      setFileContent(content)
+      setHighlightLine(line)
+      setActiveTab('code')
+    } catch (error) {
+      console.error('Failed to open file:', error)
+      toast.error('Failed to open file')
+    }
+  }
+
   async function handleRunProject() {
     if (!project || !project.runCommand) return
 
@@ -120,8 +143,6 @@ export default function ProjectDetail() {
       )
       // Refresh process status
       await checkRunningProcess()
-      // Navigate to running page to see output
-      navigate('/running')
     } catch (error) {
       console.error('Failed to start process:', error)
     } finally {
@@ -244,6 +265,12 @@ export default function ProjectDetail() {
               Back
             </Button>
             <h2 className="text-xl font-bold">{project.name}</h2>
+            {project.verificationStatus === 'failed' && (
+              <Badge variant="outline" className="text-yellow-500 border-yellow-500/50 gap-1">
+                <AlertTriangle className="size-3" />
+                May not run
+              </Badge>
+            )}
           </div>
           {project.runCommand && (
             runningProcess ? (
@@ -373,7 +400,7 @@ export default function ProjectDetail() {
 
         {/* Content Area */}
         <div className="flex-1 overflow-hidden">
-          <Tabs defaultValue="lesson" className="h-full flex flex-col">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full flex flex-col">
             <div className="border-b border-border px-4">
               <TabsList className="bg-transparent h-12">
                 <TabsTrigger value="lesson" className="gap-2">
@@ -391,17 +418,30 @@ export default function ProjectDetail() {
               </TabsList>
             </div>
 
-            <TabsContent value="lesson" className="flex-1 overflow-auto m-0 p-4">
-              <LessonViewer
-                projectPath={project.path}
-                lessonPath={project.lessonFile}
-              />
+            <TabsContent value="lesson" className="flex-1 overflow-hidden m-0 flex flex-col">
+              <div className="flex-1 overflow-auto p-4">
+                <LessonViewer
+                  projectPath={project.path}
+                  lessonPath={project.lessonFile}
+                  onFileClick={handleFileClick}
+                />
+              </div>
+              <TerminalPanel projectId={project.id} runningProcess={runningProcess} />
             </TabsContent>
 
             <TabsContent value="code" className="flex-1 overflow-auto m-0 p-4">
               {selectedFile ? (
                 <ScrollArea className="h-[calc(100vh-250px)]">
-                  <CodeViewer filename={selectedFile} content={fileContent} />
+                  <CodeViewer
+                    filename={selectedFile}
+                    content={fileContent}
+                    highlightLine={highlightLine}
+                    onHighlightComplete={(completedLine) => {
+                      if (completedLine === highlightLine) {
+                        setHighlightLine(undefined)
+                      }
+                    }}
+                  />
                 </ScrollArea>
               ) : (
                 <div className="text-center text-muted-foreground py-12">

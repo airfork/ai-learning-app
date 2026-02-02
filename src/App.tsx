@@ -20,7 +20,10 @@ export default function App() {
             <Route path="inbox/:id" element={<InboxDetail />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
-            <Route path="running" element={<Running />} />
+            <Route path="running" element={<Running />}>
+              <Route index element={null} />
+              <Route path=":projectId" element={null} />
+            </Route>
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>

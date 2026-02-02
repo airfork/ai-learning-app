@@ -15,6 +15,7 @@ import type { GenerationThread } from '@/types/electron'
 const STATUS_CONFIG: Record<GenerationThread['status'], { label: string; icon: React.ReactNode; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
   planning: { label: 'Planning', icon: <Clock className="size-3" />, variant: 'outline' },
   generating: { label: 'Generating', icon: <Loader2 className="size-3 animate-spin" />, variant: 'default' },
+  verifying: { label: 'Verifying', icon: <Loader2 className="size-3 animate-spin" />, variant: 'default' },
   reviewing: { label: 'Reviewing', icon: <PlayCircle className="size-3" />, variant: 'secondary' },
   complete: { label: 'Complete', icon: <CheckCircle className="size-3" />, variant: 'outline' },
   needs_review: { label: 'Needs Review', icon: <AlertCircle className="size-3" />, variant: 'secondary' },

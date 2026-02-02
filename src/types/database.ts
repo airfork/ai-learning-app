@@ -8,6 +8,8 @@ export interface Project {
   hasTests: boolean
   packageManager: string | null
   runCommand: string | null
+  assignedPort: number | null
+  verificationStatus: 'passed' | 'failed' | null
   concepts: string[]
   patterns: string[]
   domain: string | null
@@ -48,6 +50,8 @@ export interface ProcessEntry {
   status: 'running' | 'stopped' | 'crashed'
   port: number | null
   logFile: string | null
+  stoppedAt: string | null
+  exitCode: number | null
   createdAt: string
   updatedAt: string
 }
@@ -56,7 +60,7 @@ export interface GenerationThread {
   id: string
   projectId: string | null
   userPrompt: string
-  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
+  status: 'planning' | 'generating' | 'verifying' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
   plan: string | null
   currentTaskId: string | null
   iterationCount: number

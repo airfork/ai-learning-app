@@ -1,22 +1,65 @@
-import { useEffect, useRef, useState } from 'react'
-import { Terminal } from 'xterm'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import 'xterm/css/xterm.css'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import '@xterm/xterm/css/xterm.css'
 
 interface TerminalViewProps {
-  processId: string
+  processId?: string
+  initialContent?: string
 }
 
-export default function TerminalView({ processId }: TerminalViewProps) {
+export default function TerminalView({ processId, initialContent }: TerminalViewProps) {
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstance = useRef<Terminal | null>(null)
   const fitAddon = useRef<FitAddon | null>(null)
-  const [initialized, setInitialized] = useState(false)
+  const [isVisible, setIsVisible] = useState(false)
+  const pendingOutput = useRef<string[]>([])
 
+  // Check if container has valid dimensions
+  const hasValidDimensions = useCallback(() => {
+    if (!terminalRef.current) return false
+    const { width, height } = terminalRef.current.getBoundingClientRect()
+    return width > 0 && height > 0
+  }, [])
+
+  // Safely call fit
+  const safeFit = useCallback(() => {
+    if (!fitAddon.current || !hasValidDimensions()) return
+    try {
+      fitAddon.current.fit()
+    } catch {
+      // Ignore fit errors
+    }
+  }, [hasValidDimensions])
+
+  // Watch for container becoming visible
   useEffect(() => {
-    if (!terminalRef.current || initialized) return
+    if (!terminalRef.current) return
 
-    // Create terminal with dark theme
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect
+        if (width > 0 && height > 0 && !isVisible) {
+          setIsVisible(true)
+        }
+      }
+    })
+
+    observer.observe(terminalRef.current)
+
+    // Check immediately in case already visible
+    if (hasValidDimensions() && !isVisible) {
+      setIsVisible(true)
+    }
+
+    return () => observer.disconnect()
+  }, [hasValidDimensions, isVisible])
+
+  // Initialize terminal only when container is visible
+  useEffect(() => {
+    if (!terminalRef.current || !isVisible || terminalInstance.current) return
+
     const terminal = new Terminal({
       theme: {
         background: '#1a1a2e',
@@ -52,70 +95,95 @@ export default function TerminalView({ processId }: TerminalViewProps) {
     const fit = new FitAddon()
     terminal.loadAddon(fit)
 
-    terminal.open(terminalRef.current)
-    fit.fit()
+    const webLinks = new WebLinksAddon((_event, uri) => {
+      window.electronAPI.openExternal(uri)
+    })
+    terminal.loadAddon(webLinks)
 
+    terminal.open(terminalRef.current)
     terminalInstance.current = terminal
     fitAddon.current = fit
-    setInitialized(true)
 
-    // Handle window resize
-    const handleResize = () => {
-      if (fitAddon.current) {
-        fitAddon.current.fit()
+    // Fit after a short delay to ensure DOM is ready
+    requestAnimationFrame(() => {
+      safeFit()
+      // Write any pending output that arrived before terminal was ready
+      for (const data of pendingOutput.current) {
+        terminal.write(data)
       }
-    }
+      if (initialContent) {
+        terminal.write(initialContent)
+      }
+      pendingOutput.current = []
+    })
+
+    const handleResize = () => safeFit()
     window.addEventListener('resize', handleResize)
+
+    const resizeObserver = new ResizeObserver(() => safeFit())
+    resizeObserver.observe(terminalRef.current)
 
     return () => {
       window.removeEventListener('resize', handleResize)
+      resizeObserver.disconnect()
       terminal.dispose()
       terminalInstance.current = null
       fitAddon.current = null
     }
-  }, [initialized])
+  }, [isVisible, safeFit])
 
   // Subscribe to process output
   useEffect(() => {
-    if (!terminalInstance.current) return
-
+    if (!processId) return
     const cleanup = window.electronAPI.onProcessOutput((output) => {
-      if (output.id === processId && terminalInstance.current) {
-        terminalInstance.current.write(output.data)
+      if (output.id === processId) {
+        if (terminalInstance.current) {
+          terminalInstance.current.write(output.data)
+        } else {
+          // Buffer output until terminal is ready
+          pendingOutput.current.push(output.data)
+        }
       }
     })
 
     return cleanup
-  }, [processId, initialized])
+  }, [processId])
 
   // Subscribe to process exit
   useEffect(() => {
-    if (!terminalInstance.current) return
-
+    if (!processId) return
     const cleanup = window.electronAPI.onProcessExit((data) => {
-      if (data.id === processId && terminalInstance.current) {
+      if (data.id === processId) {
         const exitMessage = data.code !== null
           ? `\r\n\x1b[33m[Process exited with code ${data.code}]\x1b[0m\r\n`
           : `\r\n\x1b[33m[Process terminated by signal ${data.signal}]\x1b[0m\r\n`
-        terminalInstance.current.write(exitMessage)
+        if (terminalInstance.current) {
+          terminalInstance.current.write(exitMessage)
+        } else {
+          pendingOutput.current.push(exitMessage)
+        }
       }
     })
 
     return cleanup
-  }, [processId, initialized])
+  }, [processId])
 
   // Subscribe to process errors
   useEffect(() => {
-    if (!terminalInstance.current) return
-
+    if (!processId) return
     const cleanup = window.electronAPI.onProcessError((data) => {
-      if (data.id === processId && terminalInstance.current) {
-        terminalInstance.current.write(`\r\n\x1b[31m[Error: ${data.error}]\x1b[0m\r\n`)
+      if (data.id === processId) {
+        const errorMessage = `\r\n\x1b[31m[Error: ${data.error}]\x1b[0m\r\n`
+        if (terminalInstance.current) {
+          terminalInstance.current.write(errorMessage)
+        } else {
+          pendingOutput.current.push(errorMessage)
+        }
       }
     })
 
     return cleanup
-  }, [processId, initialized])
+  }, [processId])
 
   return (
     <div

@@ -8,13 +8,15 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Star } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Star, Trash2, AlertTriangle } from 'lucide-react'
 
 interface ProjectCardProps {
   project: Project
+  onDelete?: (project: Project) => void
 }
 
-export default function ProjectCard({ project }: ProjectCardProps) {
+export default function ProjectCard({ project, onDelete }: ProjectCardProps) {
   const navigate = useNavigate()
 
   const statusVariants: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
@@ -53,10 +55,27 @@ export default function ProjectCard({ project }: ProjectCardProps) {
     >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between">
-          <CardTitle className="text-base">{project.name}</CardTitle>
-          <Badge variant={statusVariants[project.status] || 'secondary'}>
-            {project.status.replace('_', ' ')}
-          </Badge>
+          <div className="flex-1 min-w-0">
+            <CardTitle className="text-base">{project.name}</CardTitle>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Badge variant={statusVariants[project.status] || 'secondary'}>
+              {project.status.replace('_', ' ')}
+            </Badge>
+            {onDelete && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground hover:text-destructive"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete(project)
+                }}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
+          </div>
         </div>
         {project.summary && (
           <CardDescription>{truncate(project.summary, 120)}</CardDescription>
@@ -74,6 +93,12 @@ export default function ProjectCard({ project }: ProjectCardProps) {
               {fw}
             </Badge>
           ))}
+          {project.verificationStatus === 'failed' && (
+            <Badge variant="outline" className="text-yellow-500 border-yellow-500/50 text-xs gap-1">
+              <AlertTriangle className="size-3" />
+              May not run
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center justify-between">

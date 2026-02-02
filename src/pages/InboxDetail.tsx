@@ -3,9 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
-import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Square, Send } from 'lucide-react'
+import { ArrowLeft, CheckCircle, Clock, AlertCircle, Loader2, RefreshCw, Square, Send, ChevronRight } from 'lucide-react'
 import type { GenerationThread, GenerationTask, GenerationMessage } from '@/types/electron'
 
 const TASK_STATUS_CONFIG: Record<GenerationTask['status'], { icon: React.ReactNode; color: string }> = {
@@ -119,9 +118,9 @@ export default function InboxDetail() {
   const totalTasks = tasks.length
 
   return (
-    <div className="flex flex-col h-full p-6">
+    <div className="flex flex-col h-full p-6 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex items-center gap-4 mb-6 shrink-0">
         <Button variant="ghost" size="sm" onClick={() => navigate('/inbox')}>
           <ArrowLeft className="size-4" />
           Back
@@ -132,9 +131,12 @@ export default function InboxDetail() {
             <Badge variant={
               thread.status === 'complete' ? 'outline' :
               thread.status === 'error' ? 'destructive' :
-              thread.status === 'generating' ? 'default' :
+              thread.status === 'generating' || thread.status === 'verifying' ? 'default' :
               'secondary'
-            }>
+            } className="gap-1">
+              {['planning', 'generating', 'verifying'].includes(thread.status) && (
+                <Loader2 className="size-3 animate-spin" />
+              )}
               {thread.status}
             </Badge>
           </div>
@@ -145,7 +147,7 @@ export default function InboxDetail() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          {['planning', 'generating', 'reviewing'].includes(thread.status) && tasks.length > 0 && (
+          {['planning', 'generating', 'reviewing', 'verifying'].includes(thread.status) && tasks.length > 0 && (
             <Button
               size="sm"
               variant="destructive"
@@ -167,18 +169,21 @@ export default function InboxDetail() {
         </div>
       </div>
 
-      {/* Prompt */}
-      <Card className="mb-6">
-        <CardHeader className="py-4">
-          <CardTitle className="text-sm">User Prompt</CardTitle>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <p className="text-sm">{thread.userPrompt}</p>
-        </CardContent>
-      </Card>
+      {/* Scrollable content area */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="space-y-6 pb-6">
+          {/* Prompt */}
+          <Card>
+            <CardHeader className="py-4">
+              <CardTitle className="text-sm">User Prompt</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <p className="text-sm">{thread.userPrompt}</p>
+            </CardContent>
+          </Card>
 
-      {/* Messages */}
-      <Card className="mb-6">
+              {/* Messages */}
+          <Card>
         <CardHeader className="py-4">
           <CardTitle className="text-sm">Conversation</CardTitle>
         </CardHeader>
@@ -248,90 +253,111 @@ export default function InboxDetail() {
               Generation {thread.status}. Create a new request to generate another project.
             </p>
           )}
-        </CardContent>
-      </Card>
-
-      {/* Plan (if available) */}
-      {thread.plan && (
-        <Card className="mb-6">
-          <CardHeader className="py-4">
-            <CardTitle className="text-sm">Generation Plan</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono bg-muted/50 p-3 rounded">
-              {thread.plan}
-            </pre>
           </CardContent>
-        </Card>
-      )}
-
-      {/* Tasks */}
-      <div className="flex-1 min-h-0">
-        <h3 className="text-sm font-semibold mb-3">Tasks</h3>
-        {tasks.length === 0 ? (
-          <Card>
-            <CardContent className="py-6 text-center text-muted-foreground">
-              <p>No tasks generated yet.</p>
-              <p className="text-xs mt-2">
-                Tasks will appear here once the planner has analyzed your request.
-              </p>
-            </CardContent>
           </Card>
-        ) : (
-          <ScrollArea className="h-full">
-            <div className="space-y-2 pr-4">
-              {tasks.map((task, index) => {
-                const statusConfig = TASK_STATUS_CONFIG[task.status]
-                return (
-                  <Card key={task.id}>
-                    <CardHeader className="py-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <span className={statusConfig.color}>
-                            {statusConfig.icon}
-                          </span>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium">
-                                {index + 1}. {task.taskType}
+
+          {/* Plan (if available) - collapsible */}
+          {thread.plan && (
+            <Card>
+              <details className="group">
+                <summary className="flex items-center gap-2 cursor-pointer py-4 px-6 hover:bg-muted/50 transition-colors list-none">
+                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
+                  <span className="text-sm font-semibold">Generation Plan</span>
+                </summary>
+                <CardContent className="pt-0">
+                  <pre className="text-xs text-muted-foreground whitespace-pre-wrap font-mono bg-muted/50 p-3 rounded max-h-64 overflow-auto">
+                    {thread.plan}
+                  </pre>
+                </CardContent>
+              </details>
+            </Card>
+          )}
+
+          {/* Tasks - collapsible */}
+          <Card>
+            <details className="group" open>
+              <summary className="flex items-center gap-2 cursor-pointer py-4 px-6 hover:bg-muted/50 transition-colors list-none">
+                <ChevronRight className="size-4 text-muted-foreground transition-transform group-open:rotate-90" />
+                <span className="text-sm font-semibold">Tasks ({tasks.length})</span>
+                {tasks.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {tasks.filter(t => t.status === 'complete').length}/{tasks.length} complete
+                  </span>
+                )}
+              </summary>
+              <CardContent className="pt-0">
+                {tasks.length === 0 ? (
+                  <div className="py-6 text-center text-muted-foreground">
+                    {thread.status === 'planning' ? (
+                      <>
+                        <Loader2 className="size-6 animate-spin mx-auto mb-2 text-primary" />
+                        <p>Planning your project...</p>
+                        <p className="text-xs mt-2">
+                          Claude is analyzing your request and creating a project plan.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p>No tasks generated yet.</p>
+                        <p className="text-xs mt-2">
+                          Tasks will appear here once the planner has analyzed your request.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {tasks.map((task, index) => {
+                      const statusConfig = TASK_STATUS_CONFIG[task.status]
+                      return (
+                        <div key={task.id} className="border rounded-lg p-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <span className={statusConfig.color}>
+                                {statusConfig.icon}
                               </span>
-                              {task.iteration > 0 && (
-                                <Badge variant="outline" className="text-xs">
-                                  Attempt {task.iteration + 1}
-                                </Badge>
-                              )}
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-sm font-medium">
+                                    {index + 1}. {task.taskType}
+                                  </span>
+                                  {task.iteration > 0 && (
+                                    <Badge variant="outline" className="text-xs">
+                                      Attempt {task.iteration + 1}
+                                    </Badge>
+                                  )}
+                                </div>
+                                {task.error && (
+                                  <p className="text-xs text-destructive mt-1">
+                                    Error: {task.error}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                            {task.error && (
-                              <p className="text-xs text-destructive mt-1">
-                                Error: {task.error}
-                              </p>
+                            {task.status === 'failed' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleRetryTask(task.id)}
+                              >
+                                Retry
+                              </Button>
                             )}
                           </div>
+                          {(task.taskData && Object.keys(task.taskData).length > 0) && (
+                            <pre className="text-xs text-muted-foreground bg-muted/50 p-2 rounded overflow-x-auto mt-2">
+                              {JSON.stringify(task.taskData, null, 2)}
+                            </pre>
+                          )}
                         </div>
-                        {task.status === 'failed' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleRetryTask(task.id)}
-                          >
-                            Retry
-                          </Button>
-                        )}
-                      </div>
-                    </CardHeader>
-                    {(task.taskData && Object.keys(task.taskData).length > 0) && (
-                      <CardContent className="pt-0 pb-3">
-                        <pre className="text-xs text-muted-foreground bg-muted/50 p-2 rounded overflow-x-auto">
-                          {JSON.stringify(task.taskData, null, 2)}
-                        </pre>
-                      </CardContent>
-                    )}
-                  </Card>
-                )
-              })}
-            </div>
-          </ScrollArea>
-        )}
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </details>
+          </Card>
+        </div>
       </div>
     </div>
   )

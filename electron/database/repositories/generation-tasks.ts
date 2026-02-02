@@ -100,7 +100,11 @@ export function getPendingTasksByThread(threadId: string): GenerationTask[] {
 }
 
 export function getNextExecutableTask(threadId: string): GenerationTask | null {
-  const db = getDatabase()
+  const tasks = getAllExecutableTasks(threadId)
+  return tasks.length > 0 ? tasks[0] : null
+}
+
+export function getAllExecutableTasks(threadId: string): GenerationTask[] {
   const allTasks = getTasksByThreadId(threadId)
 
   // Find completed task IDs
@@ -110,17 +114,18 @@ export function getNextExecutableTask(threadId: string): GenerationTask | null {
       .map(t => t.id)
   )
 
-  // Find first pending task with all dependencies satisfied
+  // Find all pending tasks with all dependencies satisfied
+  const executableTasks: GenerationTask[] = []
   for (const task of allTasks) {
     if (task.status !== 'pending') continue
 
     const dependenciesSatisfied = task.dependencies.every(depId => completedIds.has(depId))
     if (dependenciesSatisfied) {
-      return task
+      executableTasks.push(task)
     }
   }
 
-  return null
+  return executableTasks
 }
 
 export function getRunningTasks(): GenerationTask[] {

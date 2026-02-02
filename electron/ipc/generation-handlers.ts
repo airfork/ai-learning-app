@@ -122,6 +122,15 @@ export function registerGenerationHandlers() {
     return { success: true }
   })
 
+  ipcMain.handle('generation:fixErrors', async (_, projectId: string, errorOutput: string) => {
+    try {
+      await generationService.fixProjectErrors(projectId, errorOutput)
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  })
+
   ipcMain.handle('generation:getActive', async () => {
     return generationService.getActiveGenerations()
   })

@@ -17,6 +17,8 @@ export interface ProcessRecord {
   status: 'running' | 'stopped' | 'crashed'
   port: number | null
   logFile: string | null
+  stoppedAt: string | null
+  exitCode: number | null
   createdAt: string
   updatedAt: string
 }
@@ -32,7 +34,7 @@ export interface GenerationThread {
   id: string
   projectId: string | null
   userPrompt: string
-  status: 'planning' | 'generating' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
+  status: 'planning' | 'generating' | 'verifying' | 'reviewing' | 'complete' | 'needs_review' | 'error' | 'cancelled'
   plan: string | null
   currentTaskId: string | null
   iterationCount: number
@@ -127,6 +129,7 @@ declare global {
       readFile: (path: string) => Promise<string>
       fileExists: (path: string) => Promise<boolean>
       getHomePath: () => Promise<string>
+      openExternal: (url: string) => Promise<void>
 
       // Process management
       startProcess: (projectId: string, command: string, cwd: string) => Promise<ProcessStartResult>
@@ -135,6 +138,13 @@ declare global {
       getProcessesByProject: (projectId: string) => Promise<ProcessRecord[]>
       isProjectRunning: (projectId: string) => Promise<boolean>
       getProcessById: (id: string) => Promise<ProcessRecord | null>
+      getRunLog(runId: string): Promise<string | null>
+      getAllProcessesByProject(projectId: string): Promise<ProcessRecord[]>
+      getProjectsWithRuns(): Promise<Array<{
+        project: import('./database').Project
+        latestRun: ProcessRecord | null
+        activeRun: ProcessRecord | null
+      }>>
 
       // Process event listeners
       onProcessOutput: (callback: (output: { id: string; type: string; data: string }) => void) => () => void
@@ -168,6 +178,7 @@ declare global {
       // Generation control
       startGeneration: (threadId: string) => Promise<{ success: boolean; error?: string }>
       cancelGeneration: (threadId: string) => Promise<{ success: boolean }>
+      fixProjectErrors: (projectId: string, errorOutput: string) => Promise<{ success: boolean; error?: string }>
       getActiveGenerations: () => Promise<string[]>
 
       // Generation messages

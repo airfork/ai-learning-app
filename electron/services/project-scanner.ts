@@ -29,7 +29,7 @@ const LANGUAGE_EXTENSIONS: Record<string, string> = {
   '.kt': 'Kotlin'
 }
 
-function detectLanguages(projectPath: string): string[] {
+export function detectLanguages(projectPath: string): string[] {
   const languages = new Set<string>()
 
   function scanDir(dirPath: string, depth: number) {
@@ -64,7 +64,7 @@ function detectLanguages(projectPath: string): string[] {
   return Array.from(languages)
 }
 
-function detectFrameworksAndPackageManager(projectPath: string): {
+export function detectFrameworksAndPackageManager(projectPath: string): {
   frameworks: string[]
   packageManager: string | null
   runCommand: string | null
